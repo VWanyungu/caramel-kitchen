@@ -80,19 +80,18 @@ defmodule CaramelKitchen.Content do
     end
   end
 
-  @doc "Schedule or immediately publish a recipe."
+  @doc "Publish now, or schedule when scheduled_at is in the future."
   def schedule_publish(recipe) do
-    cond do
-      recipe.scheduled_at && DateTime.compare(recipe.scheduled_at, DateTime.utc_now()) == :gt ->
-        PublishRecipeWorker.new(%{recipe_id: recipe.id}, scheduled_at: recipe.scheduled_at)
-        |> Oban.insert()
-
-      recipe.status == "draft" ->
-        # stay draft, creator must manually publish
-        {:ok, recipe}
-
-      true ->
-        Recipes.publish_recipe(recipe)
+    if recipe.scheduled_at && DateTime.compare(recipe.scheduled_at, DateTime.utc_now()) == :gt do
+      with {:ok, scheduled} <- Recipes.update_recipe(recipe, %{status: "scheduled"}),
+           {:ok, _job} <-
+             %{recipe_id: recipe.id}
+             |> PublishRecipeWorker.new(scheduled_at: recipe.scheduled_at)
+             |> Oban.insert() do
+        {:ok, scheduled}
+      end
+    else
+      Recipes.publish_recipe(recipe)
     end
   end
 

@@ -141,7 +141,7 @@ defmodule CaramelKitchenWeb.RecipeController do
 
   # GET /api/v1/recipes/:id
   def show(conn, %{"id" => id}) do
-    with {:ok, recipe} <- Recipes.get_recipe(id) do
+    with {:ok, recipe} <- Recipes.get_live_recipe(id) do
       user = conn.assigns[:current_user]
       if user, do: Recipes.track_view(id, user.id)
       json(conn, %{data: render_recipe_detail(recipe, user)})

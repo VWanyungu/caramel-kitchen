@@ -51,13 +51,13 @@ defmodule CaramelKitchenWeb.AIController do
 
   # GET /api/v1/ai/history/:session_id
   def history(conn, %{"session_id" => session_id}) do
-    history = Orchestrator.get_history(session_id)
+    history = Orchestrator.get_history(conn.assigns.current_user.id, session_id)
     json(conn, %{data: %{session_id: session_id, messages: history}})
   end
 
   # DELETE /api/v1/ai/session/:session_id
   def clear_session(conn, %{"session_id" => session_id}) do
-    Orchestrator.clear_session(session_id)
+    Orchestrator.clear_session(conn.assigns.current_user.id, session_id)
     json(conn, %{message: "Session cleared"})
   end
 
@@ -163,7 +163,16 @@ defmodule CaramelKitchenWeb.InteractionController do
   defp record_interaction(conn, recipe_id, action) do
     user = conn.assigns.current_user
 
-    with {:ok, _recipe} <- Recipes.get_recipe(recipe_id) do
+    with {:ok, _recipe} <- Recipes.get_live_recipe(recipe_id) do
+      CaramelKitchen.Repo.insert!(
+        %CaramelKitchen.UserRecipeInteraction{
+          user_id: user.id,
+          recipe_id: recipe_id,
+          action: to_string(action)
+        },
+        on_conflict: :nothing
+      )
+
       VectorUpdater.enqueue(user.id, recipe_id, action)
 
       field =
@@ -233,14 +242,14 @@ defmodule CaramelKitchenWeb.MealPlanController do
 
   # GET /api/v1/meal-plans/:id
   def show(conn, %{"id" => id}) do
-    plan = MealPlans.get_plan!(id)
+    plan = MealPlans.get_plan!(id, conn.assigns.current_user.id)
     json(conn, %{data: render_plan_full(plan)})
   end
 
   # PATCH /api/v1/meal-plans/:id/swap
   def swap_meal(conn, %{"id" => id, "day_offset" => day, "slot" => slot}) do
     user = conn.assigns.current_user
-    plan = MealPlans.get_plan!(id)
+    plan = MealPlans.get_plan!(id, conn.assigns.current_user.id)
 
     with {:ok, updated} <- MealPlans.swap_meal(plan, String.to_integer(day), slot, user) do
       json(conn, %{data: render_plan_full(updated)})
@@ -249,7 +258,7 @@ defmodule CaramelKitchenWeb.MealPlanController do
 
   # GET /api/v1/meal-plans/:id/macros/:day
   def daily_macros(conn, %{"id" => id, "day" => day_offset}) do
-    plan = MealPlans.get_plan!(id)
+    plan = MealPlans.get_plan!(id, conn.assigns.current_user.id)
 
     with {:ok, day} <- MealPlans.daily_summary(plan, String.to_integer(day_offset)) do
       json(conn, %{data: day})
@@ -258,7 +267,7 @@ defmodule CaramelKitchenWeb.MealPlanController do
 
   # DELETE /api/v1/meal-plans/:id
   def delete(conn, %{"id" => id}) do
-    plan = MealPlans.get_plan!(id)
+    plan = MealPlans.get_plan!(id, conn.assigns.current_user.id)
     CaramelKitchen.Repo.delete(plan)
     send_resp(conn, :no_content, "")
   end

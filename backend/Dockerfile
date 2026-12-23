@@ -2,10 +2,10 @@
 
 ARG ELIXIR_VERSION=1.16.3
 ARG OTP_VERSION=26.2.5.21
-ARG DEBIAN_VERSION=bullseye-20260824-slim
+ARG DEBIAN_VERSION=bookworm-20260824-slim
 
 ARG BUILDER_IMAGE="hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-debian-${DEBIAN_VERSION}"
-ARG RUNNER_IMAGE="debian:bullseye-slim"
+ARG RUNNER_IMAGE="debian:bookworm-slim"
 
 # ── Build stage ───────────────────────────────────────────────
 FROM ${BUILDER_IMAGE} AS builder

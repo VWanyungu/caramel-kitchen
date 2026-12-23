@@ -31,6 +31,8 @@ defmodule CaramelKitchenWeb.AIChannel do
   alias CaramelKitchen.AI.Orchestrator
 
   def join("ai:" <> session_id, _params, socket) do
+    topic = "ai:#{socket.assigns.current_user.id}:#{session_id}"
+    Phoenix.PubSub.subscribe(CaramelKitchen.PubSub, topic)
     {:ok, assign(socket, :session_id, session_id)}
   end
 
@@ -38,9 +40,6 @@ defmodule CaramelKitchenWeb.AIChannel do
   def handle_in("message", %{"text" => text}, socket) do
     user = socket.assigns.current_user
     session_id = socket.assigns.session_id
-
-    # Subscribe to PubSub stream for this session
-    Phoenix.PubSub.subscribe(CaramelKitchen.PubSub, "ai:#{session_id}")
 
     # Async: call AI (tokens will come via PubSub → handle_info)
     Task.Supervisor.start_child(CaramelKitchen.AI.TaskSupervisor, fn ->
@@ -51,7 +50,7 @@ defmodule CaramelKitchenWeb.AIChannel do
   end
 
   def handle_in("clear", _params, socket) do
-    Orchestrator.clear_session(socket.assigns.session_id)
+    Orchestrator.clear_session(socket.assigns.current_user.id, socket.assigns.session_id)
     {:reply, {:ok, %{cleared: true}}, socket}
   end
 

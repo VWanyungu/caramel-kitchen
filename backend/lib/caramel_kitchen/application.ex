@@ -30,6 +30,9 @@ defmodule CaramelKitchen.Application do
          ets_options: [:named_table, read_concurrency: true, write_concurrency: true]
        ]},
 
+      # 6. Redis (L2 cache, readiness check)
+      {Redix, {Application.fetch_env!(:caramel_kitchen, :redis_url), [name: :redix]}},
+
       # 8. Background jobs (Oban)
       {Oban, Application.fetch_env!(:caramel_kitchen, Oban)},
 

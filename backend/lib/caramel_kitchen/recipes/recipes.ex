@@ -12,6 +12,9 @@ defmodule CaramelKitchen.Recipes do
 
   require Logger
 
+  # Mix is not available at runtime in a release.
+  @env Mix.env()
+
   # ── Public API ────────────────────────────────────────────────
 
   @doc """
@@ -157,6 +160,10 @@ defmodule CaramelKitchen.Recipes do
     end
   end
 
+  def get_live_recipe(id) do
+    Repo.fetch(from r in Recipe, where: r.id == ^id and r.status == "live")
+  end
+
   def get_recipe_by_slug(slug) do
     Repo.fetch(from r in Recipe, where: r.slug == ^slug and r.status == "live")
   end
@@ -175,7 +182,7 @@ defmodule CaramelKitchen.Recipes do
       |> Map.new()
     end
 
-    if Mix.env() == :test do
+    if @env == :test do
       fetch_counts.()
     else
       Cache.get_or_store("category_counts", :timer.minutes(10), fetch_counts)
@@ -219,6 +226,7 @@ defmodule CaramelKitchen.Recipes do
     |> Repo.update()
     |> tap_ok(fn r ->
       Cache.invalidate_recipe(r.id)
+      Cache.invalidate_trending()
       Cache.invalidate_category_counts()
       Cache.invalidate_dish_type_counts()
     end)
@@ -230,6 +238,7 @@ defmodule CaramelKitchen.Recipes do
     |> Repo.update()
     |> tap_ok(fn r ->
       Cache.invalidate_recipe(r.id)
+      Cache.invalidate_trending()
       Cache.invalidate_category_counts()
       Cache.invalidate_dish_type_counts()
       Phoenix.PubSub.broadcast(CaramelKitchen.PubSub, "feed:updates", {:new_recipe, r})

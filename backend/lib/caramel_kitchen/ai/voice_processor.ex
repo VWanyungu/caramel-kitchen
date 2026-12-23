@@ -99,8 +99,8 @@ defmodule CaramelKitchen.AI.QueryLogger do
 
   def log(%{user_id: _, query_type: _, prompt: _} = attrs) do
     %{
-      "id" => Ecto.UUID.generate(),
-      "user_id" => attrs.user_id,
+      "id" => Ecto.UUID.bingenerate(),
+      "user_id" => Ecto.UUID.dump!(attrs.user_id),
       "session_id" => attrs[:session_id],
       "query_type" => to_string(attrs.query_type),
       "prompt" => attrs.prompt,

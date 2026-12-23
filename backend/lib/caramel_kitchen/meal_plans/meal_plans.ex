@@ -140,7 +140,7 @@ defmodule CaramelKitchen.MealPlans do
     |> Repo.all()
   end
 
-  def get_plan!(id), do: Repo.get!(MealPlan, id)
+  def get_plan!(id, user_id), do: Repo.get_by!(MealPlan, id: id, user_id: user_id)
 
   def daily_summary(meal_plan, day_offset) do
     day = Enum.find(meal_plan.days, &(&1["date_offset"] == day_offset))

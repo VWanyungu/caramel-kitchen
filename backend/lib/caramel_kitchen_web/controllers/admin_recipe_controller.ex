@@ -56,8 +56,8 @@ defmodule CaramelKitchenWeb.AdminRecipeController do
         })
 
       true ->
-        with {:ok, _} <- Content.schedule_publish(recipe) do
-          json(conn, %{data: %{status: "live", published_at: DateTime.utc_now()}})
+        with {:ok, published} <- Content.schedule_publish(recipe) do
+          json(conn, %{data: Map.take(published, [:status, :published_at, :scheduled_at])})
         end
     end
   end
@@ -88,6 +88,9 @@ defmodule CaramelKitchenWeb.AdminRecipeController do
       slug: recipe.slug,
       title: recipe.title,
       description: recipe.description,
+      ingredients: recipe.ingredients,
+      steps: recipe.steps,
+      serving_size: recipe.serving_size,
       status: recipe.status,
       dish_category: recipe.dish_category || List.first(categories),
       dish_categories: categories,

@@ -23,7 +23,7 @@ defmodule CaramelKitchen.AI.Orchestrator do
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
-  @doc "Stream a chat response. Tokens are broadcast on channel ai:{session_id}."
+  @doc "Stream a chat response. Tokens are broadcast on ai:{user_id}:{session_id}."
   def chat(user, session_id, message, opts \\ []) do
     GenServer.call(__MODULE__, {:chat, user, session_id, message, opts}, 30_000)
   end
@@ -39,12 +39,12 @@ defmodule CaramelKitchen.AI.Orchestrator do
   end
 
   @doc "Get or initialise a session's conversation history."
-  def get_history(session_id) do
-    GenServer.call(__MODULE__, {:get_history, session_id})
+  def get_history(user_id, session_id) do
+    GenServer.call(__MODULE__, {:get_history, {user_id, session_id}})
   end
 
-  def clear_session(session_id) do
-    GenServer.cast(__MODULE__, {:clear_session, session_id})
+  def clear_session(user_id, session_id) do
+    GenServer.cast(__MODULE__, {:clear_session, {user_id, session_id}})
   end
 
   # ── Callbacks ─────────────────────────────────────────────────
@@ -54,14 +54,16 @@ defmodule CaramelKitchen.AI.Orchestrator do
 
   @impl true
   def handle_call({:chat, user, session_id, message, opts}, _from, state) do
-    history = Map.get(state.sessions, session_id, [])
+    # Keyed by user too: session ids come from the client.
+    key = {user.id, session_id}
+    history = Map.get(state.sessions, key, [])
     system_prompt = PromptBuilder.build_system_prompt(user)
     start_ms = System.monotonic_time(:millisecond)
 
     updated_history = history ++ [%{role: "user", content: message}]
     messages = [%{role: "system", content: system_prompt} | updated_history]
 
-    case call_openai_streaming(messages, session_id, opts) do
+    case call_openai_streaming(messages, "ai:#{user.id}:#{session_id}", opts) do
       {:ok, full_response, tokens_used} ->
         new_history =
           trim_history(updated_history ++ [%{role: "assistant", content: full_response}])
@@ -82,8 +84,8 @@ defmodule CaramelKitchen.AI.Orchestrator do
           })
         end)
 
-        new_sessions = Map.put(state.sessions, session_id, new_history)
-        schedule_session_cleanup(session_id)
+        new_sessions = Map.put(state.sessions, key, new_history)
+        schedule_session_cleanup(key)
 
         {:reply, {:ok, full_response}, %{state | sessions: new_sessions}}
 
@@ -128,7 +130,9 @@ defmodule CaramelKitchen.AI.Orchestrator do
 
   # ── OpenAI Calls ──────────────────────────────────────────────
 
-  defp call_openai_streaming(messages, session_id, _opts) do
+  defp openai_url, do: Application.get_env(:caramel_kitchen, :openai_url, @openai_url)
+
+  defp call_openai_streaming(messages, topic, _opts) do
     api_key = Application.get_env(:caramel_kitchen, :openai_api_key, "sk-placeholder")
 
     body =
@@ -141,7 +145,7 @@ defmodule CaramelKitchen.AI.Orchestrator do
       })
 
     # Stream using Req with chunked response
-    case Req.post(@openai_url,
+    case Req.post(openai_url(),
            headers: [
              {"Authorization", "Bearer #{api_key}"},
              {"Content-Type", "application/json"}
@@ -157,14 +161,14 @@ defmodule CaramelKitchen.AI.Orchestrator do
                  {:token, token} ->
                    Phoenix.PubSub.broadcast(
                      CaramelKitchen.PubSub,
-                     "ai:#{session_id}",
+                     topic,
                      {:ai_token, token}
                    )
 
                  :done ->
                    Phoenix.PubSub.broadcast(
                      CaramelKitchen.PubSub,
-                     "ai:#{session_id}",
+                     topic,
                      :ai_done
                    )
 
@@ -173,11 +177,14 @@ defmodule CaramelKitchen.AI.Orchestrator do
                end
              end)
 
-             {:cont, {req, resp}}
+             {:cont, {req, update_in(resp.body, &(&1 <> chunk))}}
            end
          ) do
+      {:ok, %{status: status, body: body}} when status != 200 ->
+        Logger.error("OpenAI error #{status}: #{inspect(body)}")
+        {:error, "openai_error_#{status}"}
+
       {:ok, resp} ->
-        # Reconstruct full response from body (accumulated by Req)
         full_text = extract_full_text_from_stream(resp.body)
         {:ok, full_text, estimate_tokens(full_text)}
 
@@ -189,7 +196,7 @@ defmodule CaramelKitchen.AI.Orchestrator do
   defp call_openai_direct(messages, _format) do
     api_key = Application.get_env(:caramel_kitchen, :openai_api_key, "sk-placeholder")
 
-    case Req.post(@openai_url,
+    case Req.post(openai_url(),
            headers: [{"Authorization", "Bearer #{api_key}"}],
            json: %{
              model: @model,
