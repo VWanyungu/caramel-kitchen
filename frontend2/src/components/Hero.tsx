@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { usePremiumModal } from "../context/PremiumModalContext";
 import { Check, Sparkles, ChevronLeft, ChevronRight } from "lucide-react";
 
 const SLIDES = [
@@ -29,9 +31,14 @@ const RECIPE_TYPES = [
   // "gourmet recipes",
 ];
 
+const reducedMotion = () =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 export function Hero() {
+  const navigate = useNavigate();
+  const { openPremiumModal, isPremium } = usePremiumModal();
   const [currentSlide, setCurrentSlide] = useState(0);
-  const [isAutoPlaying, setIsAutoPlaying] = useState(true);
+  const [isAutoPlaying, setIsAutoPlaying] = useState(() => !reducedMotion());
   const [recipeTypeIndex, setRecipeTypeIndex] = useState(0);
 
   const prevSlide = () => {
@@ -51,6 +58,7 @@ export function Hero() {
   }, [isAutoPlaying, currentSlide]);
 
   useEffect(() => {
+    if (reducedMotion()) return;
     const timer = setInterval(() => {
       setRecipeTypeIndex((prev) => (prev + 1) % RECIPE_TYPES.length);
     }, 2600);
@@ -58,30 +66,30 @@ export function Hero() {
   }, []);
 
   return (
-    <section className="py-12 px-8 lg:px-24 grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+    <section className="py-12 px-8 lg:px-12 grid grid-cols-1 xl:grid-cols-2 gap-12 items-center">
       <div className="flex flex-col justify-center items-start">
-        {/* <div className="rounded-full bg-gray-100 flex items-center">
-          <button className="cursor-pointer rounded-full px-4 py-1.5 bg-white shadow-xs border border-gray-200 text-xs font-semibold tracking-wider uppercase text-ink">
+        {/* <div className="rounded-full bg-surface flex items-center">
+          <button className="cursor-pointer rounded-full px-4 py-1.5 bg-canvas shadow-xs border border-line text-xs font-semibold tracking-wider uppercase text-ink">
             discover
           </button>
-          <button className="cursor-pointer rounded-full px-4 py-1.5 text-xs text-gray-500 hover:text-ink font-semibold tracking-wider uppercase transition-colors">
+          <button className="cursor-pointer rounded-full px-4 py-1.5 text-xs text-muted hover:text-ink font-semibold tracking-wider uppercase transition-colors">
             create
           </button>
         </div> */}
 
-        <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl text-ink font-medium tracking-tighter leading-tight">
+        <h1 className="font-serif text-4xl sm:text-5xl 2xl:text-6xl text-ink font-medium tracking-tighter leading-tight">
           All the{" "}
           <span className="inline-flex h-[1.25em] overflow-hidden align-bottom -mb-1">
             <span
               className="flex flex-col transition-transform duration-700 ease-[cubic-bezier(0.25,1,0.5,1)]"
               style={{
-                transform: `translateY(-${(recipeTypeIndex * 100) + 10}%)`,
+                transform: `translateY(-${recipeTypeIndex * 100}%)`,
               }}
             >
               {RECIPE_TYPES.map((type) => (
                 <span
                   key={type}
-                  className="font-display font-bold italic text-caramel whitespace-nowrap h-[1.25em] flex items-center"
+                  className="font-display font-bold italic text-caramel whitespace-nowrap h-[1.25em] shrink-0 leading-none flex items-center"
                 >
                   {type}
                 </span>
@@ -114,6 +122,12 @@ export function Hero() {
         </div>
 
         <button
+          type="button"
+          onClick={() =>
+            isPremium
+              ? navigate("/meal-plans")
+              : openPremiumModal({ featureName: "Weekly Meal Planner" })
+          }
           className="capitalize mt-8 cursor-pointer font-semibold flex items-center gap-2 bg-caramel hover:bg-caramel/90 text-white rounded-full px-7 py-3.5 text-sm transition-all shadow-md hover:shadow-lg active:scale-95"
         >
           <Sparkles size={18} /> Create your first meal plan
@@ -122,13 +136,14 @@ export function Hero() {
 
       {/* Image Slider */}
       <div
-        className="relative w-full h-full rounded-2xl overflow-hidden shadow-xl border border-gray-200/80 group"
+        className="relative w-full h-full min-h-[420px] rounded-2xl overflow-hidden shadow-xl border border-line group"
         onMouseEnter={() => setIsAutoPlaying(false)}
-        onMouseLeave={() => setIsAutoPlaying(true)}
+        onMouseLeave={() => setIsAutoPlaying(!reducedMotion())}
       >
         {SLIDES.map((slide, index) => (
           <div
             key={slide.src}
+            aria-hidden={index !== currentSlide}
             className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${index === currentSlide ? "opacity-100 z-10" : "opacity-0 z-0 pointer-events-none"
               }`}
           >
@@ -139,7 +154,7 @@ export function Hero() {
               style={{ height: "100%" }}
             />
             {/* Gradient Overlay & Caption */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent pointer-events-none" />
+            <div className="absolute inset-0 bg-gradient-to-t from-espresso/80 via-espresso/20 to-transparent pointer-events-none" />
             <div className="absolute bottom-6 left-6 right-20 text-white z-20">
               <h3 className="font-serif text-xl font-bold">{slide.title}</h3>
               <p className="text-xs text-white/80 mt-1 font-sans">{slide.subtitle}</p>
@@ -151,20 +166,20 @@ export function Hero() {
         <button
           onClick={prevSlide}
           aria-label="Previous slide"
-          className="absolute left-4 top-1/2 -translate-y-1/2 z-28 p-2.5 rounded-full bg-white/30 backdrop-blur-md text-white hover:bg-white/80 hover:text-ink transition-all cursor-pointer opacity-90 group-hover:opacity-100 hover:scale-110"
+          className="absolute left-4 top-1/2 -translate-y-1/2 z-28 p-2.5 rounded-full bg-white/30 backdrop-blur-md text-white hover:bg-white/80 hover:text-espresso transition-all cursor-pointer opacity-90 group-hover:opacity-100 hover:scale-110"
         >
           <ChevronLeft size={22} />
         </button>
         <button
           onClick={nextSlide}
           aria-label="Next slide"
-          className="absolute right-4 top-1/2 -translate-y-1/2 z-28 p-2.5 rounded-full bg-white/30 backdrop-blur-md text-white hover:bg-white/80 hover:text-ink transition-all cursor-pointer opacity-90 group-hover:opacity-100 hover:scale-110"
+          className="absolute right-4 top-1/2 -translate-y-1/2 z-28 p-2.5 rounded-full bg-white/30 backdrop-blur-md text-white hover:bg-white/80 hover:text-espresso transition-all cursor-pointer opacity-90 group-hover:opacity-100 hover:scale-110"
         >
           <ChevronRight size={22} />
         </button>
 
         {/* Slide Indicators / Dots */}
-        <div className="absolute bottom-6 right-6 z-28 flex items-center gap-2 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-full">
+        <div className="absolute bottom-6 right-6 z-28 flex items-center gap-2 bg-espresso/50 backdrop-blur-md px-3 py-1.5 rounded-full">
           {SLIDES.map((_, index) => (
             <button
               key={index}

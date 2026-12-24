@@ -1,5 +1,6 @@
 import { Outlet, Route, Routes } from "react-router-dom";
 import { RoleRoute } from "./auth/RoleRoute";
+import { ProtectedRoute } from "./auth/ProtectedRoute";
 import { Navbar } from "./components/Navbar";
 import { BrowsePage } from "./pages/BrowsePage";
 import { CreatorDashboardPage } from "./pages/CreatorDashboardPage";
@@ -12,10 +13,21 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { Footer } from "./components/Footer";
 import { HomePage } from "./pages/Homepage";
 import { PricingPage } from "./pages/PricingPage";
+import { SharedListPage } from "./pages/SharedListPage";
+import { TasteSurveyPage } from "./pages/TasteSurveyPage";
+import { CoursesPage } from "./pages/CoursesPage";
+import { MealPlansPage } from "./pages/MealPlansPage";
+import { AiChefPage } from "./pages/AiChefPage";
+import { AdminPage } from "./pages/AdminPage";
+import {
+  ForgotPasswordPage,
+  ResetPasswordPage,
+  VerifyEmailPage,
+} from "./pages/AccountRecoveryPages";
 
 function AppShell() {
   return (
-    <div className="min-h-screen bg-white dark:bg-[#120905] transition-colors duration-300">
+    <div className="min-h-screen bg-canvas transition-colors duration-300">
       <Navbar />
       <Outlet />
       <Footer />
@@ -28,6 +40,12 @@ function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/verify-email/:token" element={<VerifyEmailPage />} />
+      {/* Paths used in backend emails */}
+      <Route path="/auth/reset-password/:token" element={<ResetPasswordPage />} />
+      <Route path="/auth/verify-email/:token" element={<VerifyEmailPage />} />
 
       <Route element={<AppShell />}>
         <Route path="/" element={<HomePage />} />
@@ -38,6 +56,47 @@ function App() {
         <Route path="/cart" element={<ShoppingListPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/premium" element={<PricingPage />} />
+        <Route path="/shopping/shared/:token" element={<SharedListPage />} />
+        <Route
+          path="/taste-survey"
+          element={
+            <ProtectedRoute>
+              <TasteSurveyPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/courses"
+          element={
+            <ProtectedRoute>
+              <CoursesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/meal-plans"
+          element={
+            <ProtectedRoute>
+              <MealPlansPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/ai"
+          element={
+            <ProtectedRoute>
+              <AiChefPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute>
+              <AdminPage />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/creator"
           element={

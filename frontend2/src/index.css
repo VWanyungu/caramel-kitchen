@@ -9,10 +9,23 @@
   --color-mahogany: var(--mahogany);
   --color-taupe: var(--taupe);
   --color-butter: var(--butter);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-espresso: var(--espresso);
+
+  --default-transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  --shadow-2xs: 0 1px 2px rgb(75 40 15 / 0.04);
+  --shadow-xs: 0 2px 8px -2px rgb(75 40 15 / 0.08);
+  --shadow-md: 0 12px 32px -12px rgb(75 40 15 / 0.14);
+  --shadow-lg: 0 20px 48px -16px rgb(75 40 15 / 0.18);
+  --shadow-xl: 0 28px 64px -24px rgb(75 40 15 / 0.22);
 
   --font-serif: "Mona Sans", sans-serif;
   --font-display: "Playfair Display", serif;
-  --font-sans: "Inter", sans-serif;
+  --font-sans: "Mona Sans", sans-serif;
 }
 
 :root {
@@ -22,6 +35,12 @@
   --mahogany: #6b2e1f;
   --taupe: #8a7a68;
   --butter: #e8b94a;
+  --canvas: #ffffff;
+  --surface: #fbf6ee;
+  --line: rgb(107 70 40 / 0.14);
+  --muted: #6f6052;
+  --subtle: #8a7a68;
+  --espresso: #1d120a;
 }
 
 :root.dark {
@@ -31,10 +50,43 @@
   --mahogany: #b3563f;
   --taupe: #a89988;
   --butter: #f2ce79;
+  --canvas: #120905;
+  --surface: #1d120a;
+  --line: rgb(226 155 62 / 0.18);
+  --muted: #b8a999;
+  --subtle: #938374;
+  --espresso: #150c06;
 }
 
 body {
   background-color: var(--parchment);
   color: var(--ink);
   transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+/* Shared screen primitives: one border per surface, never nest .card in .card. */
+@layer components {
+  .page { @apply mx-auto w-full max-w-6xl px-4 py-16 md:px-8 md:py-24; }
+  .eyebrow { @apply inline-block rounded-full bg-caramel/10 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.2em] text-caramel; }
+  .page-title { @apply mt-4 font-display text-4xl font-bold tracking-tight text-ink md:text-5xl; }
+  .card { @apply rounded-3xl border border-line bg-canvas p-6 shadow-xs md:p-8; }
+  .field { @apply w-full rounded-xl border border-line bg-canvas px-4 py-2.5 text-sm text-ink placeholder:text-subtle transition-colors focus:border-caramel focus:outline-2 focus:outline-offset-0 focus:outline-caramel/30; }
+}
+
+.lucide {
+  stroke-width: 1.5;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 320px;
+    }
+  }
+}
+
+@keyframes reveal {
+  from { opacity: 0; translate: 0 3rem; }
 }

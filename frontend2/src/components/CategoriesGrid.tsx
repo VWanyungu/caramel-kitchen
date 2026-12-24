@@ -100,10 +100,11 @@ export function CategoriesGrid({
           };
 
           return (
-            <div
+            <button
+              type="button"
               key={catKey}
               onClick={() => onSelectCategory(catKey)}
-              className="group relative h-32 rounded-full overflow-hidden cursor-pointer shadow-lg transition-all duration-300 hover:-translate-y-1.5 hover:shadow-xl select-none"
+              className="group relative h-32 rounded-full overflow-hidden cursor-pointer shadow-lg transition-all duration-300 hover:-translate-y-1.5 motion-reduce:hover:translate-y-0 hover:shadow-xl select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-caramel"
             >
               {/* Background image & zoom transition */}
               <div
@@ -112,7 +113,7 @@ export function CategoriesGrid({
               />
 
               {/* Dark overlay for readability */}
-              <div className="absolute inset-0 bg-black/45 group-hover:bg-black/35 transition-colors duration-300" />
+              <div className="absolute inset-0 bg-espresso/55 group-hover:bg-espresso/40 transition-colors duration-300" />
 
               {/* Center Title */}
               <div className="absolute inset-0 flex items-center justify-center z-10">
@@ -120,7 +121,7 @@ export function CategoriesGrid({
                   {mapped.label}
                 </span>
               </div>
-            </div>
+            </button>
           );
         })}
       </div>

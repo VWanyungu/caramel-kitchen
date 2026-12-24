@@ -91,7 +91,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
       ref={dropdownRef}
     >
       {label && (
-        <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-gray-500 font-sans">
+        <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-muted font-sans">
           {label}
         </label>
       )}
@@ -102,14 +102,14 @@ export const Dropdown: React.FC<DropdownProps> = ({
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
-        className={`flex items-center justify-between gap-2.5 font-sans font-semibold cursor-pointer border border-gray-300 bg-white text-ink shadow-xs hover:bg-ink/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-caramel transition-colors disabled:opacity-50 disabled:cursor-not-allowed select-none ${
+        className={`flex items-center justify-between gap-2.5 font-sans font-semibold cursor-pointer border border-line bg-canvas text-ink shadow-xs hover:bg-ink/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-caramel transition-colors disabled:opacity-50 disabled:cursor-not-allowed select-none ${
           fullWidth ? 'w-full' : ''
         } ${sizeClasses} ${triggerClassName}`.trim()}
       >
         <span className="truncate">{selectedOption ? selectedOption.label : placeholder}</span>
         <ChevronDown
           size={14}
-          className={`shrink-0 transition-transform duration-200 text-gray-500 ${
+          className={`shrink-0 transition-transform duration-200 text-muted ${
             isOpen ? 'rotate-180' : ''
           }`}
         />
@@ -118,7 +118,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
       {isOpen && (
         <div
           role="listbox"
-          className={`absolute left-0 right-0 top-full mt-2 max-h-60 overflow-y-auto rounded-2xl border border-gray-200 bg-white/95 backdrop-blur-md p-1.5 shadow-xl z-50 animate-in fade-in zoom-in-95 duration-150 ${menuClassName}`.trim()}
+          className={`absolute left-0 right-0 top-full mt-2 max-h-60 overflow-y-auto rounded-2xl border border-line bg-canvas/95 backdrop-blur-md p-1.5 shadow-xl z-50 animate-in fade-in zoom-in-95 duration-150 ${menuClassName}`.trim()}
         >
           {normalizedOptions.map((option) => {
             const isSelected = currentValue === option.value
@@ -132,7 +132,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
                 className={`w-full flex items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-xs font-sans font-medium transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-caramel/15 text-caramel font-semibold'
-                    : 'text-ink hover:bg-gray-100/80'
+                    : 'text-ink hover:bg-surface'
                 }`}
               >
                 <span className="truncate">{option.label}</span>

@@ -32,15 +32,6 @@ interface SavedList {
   items: ShoppingItem[];
 }
 
-// const CATEGORIES = [
-//   { key: "baked_goods", label: "Baked Goods" },
-//   { key: "rice_dishes", label: "Rice Dishes" },
-//   { key: "soups_stews", label: "Soups & Stews" },
-//   { key: "breakfast", label: "Breakfast" },
-//   { key: "fish_seafood", label: "Fish & Seafood" },
-//   { key: "other", label: "Other" }
-// ];
-
 export function ShoppingListPage() {
   // 1. Core shopping list state (persisted to localStorage)
   const [items, setItems] = useState<ShoppingItem[]>(() => {
@@ -126,10 +117,6 @@ export function ShoppingListPage() {
     localStorage.setItem("saved_shopping_lists", JSON.stringify(savedLists));
   }, [savedLists]);
 
-  useEffect(() => {
-    setRecipePage(1);
-  }, [searchQuery]);
-
   // Toast handler helper
   const triggerToast = (msg: string) => {
     setToastMsg(msg);
@@ -214,15 +201,21 @@ export function ShoppingListPage() {
   };
 
   // List actions
-  // const handleSaveList = () => {
-  //   localStorage.setItem("shopping_list_items", JSON.stringify(items));
-  //   triggerToast("Shopping list saved successfully!");
-  // };
-
   const handleClearList = () => {
     setItems([]);
     setShowConfirmClear(false);
     triggerToast("Shopping list cleared.");
+  };
+
+  const listAsText = () => {
+    const text = items
+      .map(
+        (item) =>
+          `${item.checked ? "[x]" : "[ ]"} ${item.name} (${item.quantity} ${item.unit}) - Price: ${item.price} Ksh - Total: ${Math.round(item.quantity * item.price)} Ksh`,
+      )
+      .join("\n");
+
+    return `My Shopping List\n----------------\n${text}\n----------------\nTotal Estimated Cost: ${Math.round(totalCost)} Ksh`;
   };
 
   const handleCopyList = async () => {
@@ -231,16 +224,7 @@ export function ShoppingListPage() {
       return;
     }
 
-    const text = items
-      .map(
-        (item) =>
-          `${item.checked ? "[x]" : "[ ]"} ${item.name} (${item.quantity} ${item.unit}) - Price: ${item.price} Ksh - Total: ${Math.round(item.quantity * item.price)} Ksh`,
-      )
-      .join("\n");
-
-    const fullText = `My Shopping List\n----------------\n${text}\n----------------\nTotal Estimated Cost: ${Math.round(
-      items.reduce((sum, item) => sum + item.price * item.quantity, 0),
-    )} Ksh`;
+    const fullText = listAsText();
 
     try {
       await navigator.clipboard.writeText(fullText);
@@ -256,16 +240,7 @@ export function ShoppingListPage() {
       return;
     }
 
-    const text = items
-      .map(
-        (item) =>
-          `${item.checked ? "[x]" : "[ ]"} ${item.name} (${item.quantity} ${item.unit}) - Price: ${item.price} Ksh - Total: ${Math.round(item.quantity * item.price)} Ksh`,
-      )
-      .join("\n");
-
-    const fullText = `My Shopping List\n----------------\n${text}\n----------------\nTotal Estimated Cost: ${Math.round(
-      items.reduce((sum, item) => sum + item.price * item.quantity, 0),
-    )} Ksh`;
+    const fullText = listAsText();
 
     const blob = new Blob([fullText], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -312,20 +287,22 @@ export function ShoppingListPage() {
 
   const importRecipeIngredients = (
     recipeTitle: string,
-    recipeIngredients: any[],
+    recipeIngredients: { name: string; quantity?: number; unit?: string }[],
   ) => {
     const newItems: ShoppingItem[] = [...items];
 
     recipeIngredients.forEach((ing) => {
-      const match = newItems.find(
+      const match = newItems.findIndex(
         (item) =>
           item.name.trim().toLowerCase() === ing.name.trim().toLowerCase(),
       );
 
-      if (match) {
-        match.quantity = parseFloat(
-          (match.quantity + (ing.quantity || 1)).toFixed(2),
-        );
+      if (match >= 0) {
+        const { quantity } = newItems[match];
+        newItems[match] = {
+          ...newItems[match],
+          quantity: parseFloat((quantity + (ing.quantity || 1)).toFixed(2)),
+        };
       } else {
         newItems.push({
           id: `imported-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
@@ -364,844 +341,451 @@ export function ShoppingListPage() {
   );
   const checkedItems = items.filter((item) => item.checked).length;
 
+  const rowGrid =
+    "grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-3 sm:grid-cols-[auto_minmax(0,1fr)_7.5rem_4.5rem_5rem_auto]";
+  const iconButton =
+    "cursor-pointer rounded-full p-1.5 text-subtle transition-colors focus-visible:outline-2 focus-visible:outline-caramel";
+  const stepButton =
+    "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-caramel";
+  const fieldLabel =
+    "mb-1 block text-[10px] font-medium uppercase tracking-[0.2em] text-subtle";
+
   return (
-    <div className="min-h-screen bg-gray-50/50 dark:bg-[#120905] text-ink dark:text-parchment py-12 px-4 sm:px-8 lg:px-24 xl:px-44 transition-colors duration-300 font-sans">
-      {/* Toast Notification */}
-      {toastMsg && (
-        <div className="fixed top-6 right-6 z-50 bg-[#1d120a] dark:bg-parchment text-white dark:text-ink px-4 py-3 rounded-xl shadow-lg border border-taupe/15 flex items-center gap-2 animate-in fade-in slide-in-from-top-4 duration-300">
-          <CheckSquare size={18} className="text-caramel" />
-          <span className="text-sm font-semibold">{toastMsg}</span>
-        </div>
-      )}
-
-      <div className="mx-auto max-w-7xl">
-        {/* Page Title */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-          <div className="flex items-center gap-3">
-            {/* <div className="p-2.5 bg-caramel/10 dark:bg-caramel/20 rounded-2xl text-caramel">
-              <ClipboardList size={26} />
-            </div> */}
-            <div>
-              <h1 className="font-serif text-3xl font-bold tracking-tight text-ink dark:text-parchment">
-                Shopping List
-              </h1>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                Organize your kitchen ingredients and plan your grocery shopping
-              </p>
-            </div>
-          </div>
-
-          {/* List Action Buttons */}
-          {items.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<Copy size={14} />}
-                onClick={handleCopyList}
-                title="Copy checklist text to clipboard"
-                className="!text-xs cursor-pointer hover:bg-gray-100 dark:hover:bg-stone-850"
-              >
-                Copy List
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<Download size={14} />}
-                onClick={handleDownloadList}
-                title="Download list as text file"
-                className="!text-xs cursor-pointer hover:bg-gray-100 dark:hover:bg-stone-850"
-              >
-                Download
-              </Button>
-              {/* <Button
-                variant="outline"
-                size="sm"
-                icon={<Save size={14} />}
-                onClick={handleSaveList}
-                title="Save current state"
-                className="!text-xs cursor-pointer hover:bg-gray-100 dark:hover:bg-stone-850"
-              >
-                Save
-              </Button> */}
-
-              {/* Clear confirmation toggle */}
-              {showConfirmClear ? (
-                <div className="flex items-center gap-1.5 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-955 px-2 py-1 rounded-full">
-                  <span className="text-[10px] font-bold text-red-600 dark:text-red-400 pl-1.5">
-                    Are you sure?
-                  </span>
-                  <button
-                    onClick={handleClearList}
-                    className="text-xs text-white bg-red-600 hover:bg-red-700 px-2.5 py-0.5 rounded-full cursor-pointer font-bold"
-                  >
-                    Yes
-                  </button>
-                  <button
-                    onClick={() => setShowConfirmClear(false)}
-                    className="text-xs text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 px-2 py-0.5 rounded-full hover:bg-gray-100 dark:hover:bg-stone-850 cursor-pointer"
-                  >
-                    No
-                  </button>
-                </div>
-              ) : (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  icon={<Trash2 size={14} />}
-                  onClick={() => setShowConfirmClear(true)}
-                  title="Clear all ingredients"
-                  className="!text-xs !text-red-500 border-red-200 hover:!bg-red-50 dark:border-red-950/40 dark:hover:!bg-red-950/20 cursor-pointer"
-                >
-                  Clear List
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {items.length === 0 ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            {/* Empty list screen */}
-            <div className="lg:col-span-8 bg-white dark:bg-[#1d120a] rounded-3xl p-12 text-center shadow-xs border border-taupe/10">
-              <ClipboardList
-                size={56}
-                className="mx-auto text-gray-300 dark:text-stone-700 mb-4"
-              />
-              <h2 className="text-xl font-bold text-ink dark:text-parchment mb-2">
-                Your Shopping List is Empty
-              </h2>
-              <p className="text-gray-500 dark:text-gray-400 max-w-md mx-auto mb-6 text-sm">
-                Add custom ingredients using the form or import ingredients from
-                existing recipes in the sidebar.
-              </p>
-              <form
-                onSubmit={handleAddCustomItem}
-                className="w-full mx-auto bg-gray-50 dark:bg-stone-900/40 p-5 rounded-2xl border border-taupe/15 space-y-4 text-left"
-              >
-                <h3 className="font-serif text-sm font-semibold text-ink dark:text-parchment font-bold">
-                  Add Custom Ingredient
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                  <div className="sm:col-span-4">
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
-                      Item Name
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Fresh milk"
-                      value={customName}
-                      onChange={(e) => setCustomName(e.target.value)}
-                      className="w-full text-sm bg-white dark:bg-[#120905] border border-taupe/15 rounded-full px-4 py-2 text-ink dark:text-parchment focus:ring-1 focus:ring-caramel focus:outline-none"
-                    />
-                  </div>
-                  <div className="sm:col-span-3">
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
-                      Qty
-                    </label>
-                    <input
-                      type="number"
-                      step="any"
-                      min="0.01"
-                      value={customQty}
-                      onChange={(e) =>
-                        setCustomQty(parseFloat(e.target.value) || 0)
-                      }
-                      className="w-full text-sm bg-white dark:bg-[#120905] border border-taupe/15 rounded-full px-4 py-2 text-ink dark:text-parchment focus:ring-1 focus:ring-caramel focus:outline-none font-mono"
-                    />
-                  </div>
-                  <div className="sm:col-span-3">
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
-                      Unit
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="pcs"
-                      value={customUnit}
-                      onChange={(e) => setCustomUnit(e.target.value)}
-                      className="w-full text-sm bg-white dark:bg-[#120905] border border-taupe/15 rounded-full px-4 py-2 text-ink dark:text-parchment focus:ring-1 focus:ring-caramel focus:outline-none"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
-                      Price (Ksh)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={customPrice}
-                      onChange={(e) =>
-                        setCustomPrice(parseInt(e.target.value) || 0)
-                      }
-                      className="w-full text-sm bg-white dark:bg-[#120905] border border-taupe/15 rounded-full px-4 py-2 text-ink dark:text-parchment focus:ring-1 focus:ring-caramel focus:outline-none font-mono"
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3"></div>
-
-                <div className="sm:col-span-6 flex items-end">
-                  <button
-                    type="submit"
-                    className="w-full text-sm bg-caramel hover:bg-caramel/90 text-white font-bold py-2 px-4 rounded-full flex items-center justify-center gap-1.5 cursor-pointer shadow-sm transition-all"
-                  >
-                    <Plus size={16} /> Add Ingredient
-                  </button>
-                </div>
-              </form>
-            </div>
-
-            {/* Sidebar Recipes panel */}
-            <div className="lg:col-span-4 space-y-6">
-              {/* Saved Lists */}
-              {savedLists.length > 0 && (
-                <div className="bg-white dark:bg-[#1d120a] rounded-2xl p-6 shadow-xs border border-taupe/10 transition-colors duration-300">
-                  <div className="flex items-center gap-2 mb-4">
-                    <ClipboardList size={18} className="text-caramel" />
-                    <h2 className="font-serif text-lg font-bold text-ink dark:text-parchment">
-                      Saved Lists
-                    </h2>
-                  </div>
-
-                  <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
-                    {savedLists.map((list) => (
-                      <div
-                        key={list.id}
-                        className="border border-taupe/10 dark:border-stone-850/60 rounded-2xl overflow-hidden bg-gray-50/40 dark:bg-stone-900/20 p-3 flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <h4 className="text-xs font-bold text-ink dark:text-parchment truncate">
-                            {list.name}
-                          </h4>
-                          <p className="text-[10px] text-gray-400 mt-0.5 font-mono">
-                            {list.items.length}{" "}
-                            {list.items.length === 1 ? "item" : "items"}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            onClick={() => handleLoadSavedList(list)}
-                            className="bg-caramel/10 hover:bg-caramel text-caramel hover:text-white text-[10px] font-bold px-2.5 py-1 rounded-full transition-colors cursor-pointer"
-                          >
-                            Load
-                          </button>
-                          <button
-                            onClick={() => handleDeleteSavedList(list.id)}
-                            className="text-gray-400 hover:text-red-500 transition-colors p-1.5 rounded-full hover:bg-red-50 dark:hover:bg-red-950/20 cursor-pointer"
-                            aria-label={`Delete ${list.name}`}
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Browse Recipes */}
-              <div className="bg-white dark:bg-[#1d120a] rounded-2xl p-6 shadow-xs border border-taupe/10 transition-colors duration-300">
-                <div className="flex items-center gap-2 mb-4">
-                  <BookOpen size={18} className="text-caramel" />
-                  <h2 className="font-serif text-lg font-bold text-ink dark:text-parchment">
-                    Browse Recipes
-                  </h2>
-                </div>
-
-                <div className="relative mb-4">
-                  <input
-                    type="text"
-                    placeholder="Search recipes to import..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full text-xs pl-9 pr-4 py-2 border border-taupe/15 dark:border-stone-800 rounded-full bg-gray-50 dark:bg-stone-900 text-ink dark:text-parchment focus:ring-1 focus:ring-caramel focus:outline-none"
-                  />
-                  <Search
-                    size={14}
-                    className="absolute left-3.5 top-2.5 text-gray-400"
-                  />
-                </div>
-
-                <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
-                  {filteredRecipes.length === 0 ? (
-                    <p className="text-xs text-gray-500 dark:text-gray-400 text-center py-6">
-                      No recipes found.
-                    </p>
-                  ) : (
-                    paginatedRecipes.map((recipe) => {
-                      const isExpanded = expandedRecipeId === recipe.id;
-                      const hasIngredients =
-                        recipe.ingredients && recipe.ingredients.length > 0;
-                      return (
-                        <div
-                          key={recipe.id}
-                          className="border border-taupe/10 dark:border-stone-850/60 rounded-xl overflow-hidden bg-gray-50/40 dark:bg-stone-900/20"
-                        >
-                          <button
-                            onClick={() =>
-                              setExpandedRecipeId(isExpanded ? null : recipe.id)
-                            }
-                            className="w-full flex items-center justify-between p-3 text-left hover:bg-gray-100/50 dark:hover:bg-stone-850/30 transition-colors"
-                          >
-                            <div className="min-w-0 pr-2">
-                              <div className="flex items-center gap-1.5">
-                                <h4 className="text-xs font-bold text-ink dark:text-parchment truncate">
-                                  {recipe.title}
-                                </h4>
-                                {recipe.isCustom && (
-                                  <span className="text-[8px] font-bold bg-caramel/10 text-caramel px-1.5 py-0.25 rounded-full">
-                                    Saved
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-[9px] text-gray-400 capitalize mt-0.5 font-mono">
-                                {recipe.dish_category.replace("_", " ")}
-                              </p>
-                            </div>
-                            {isExpanded ? (
-                              <ChevronUp size={12} className="text-gray-400" />
-                            ) : (
-                              <ChevronDown
-                                size={12}
-                                className="text-gray-400"
-                              />
-                            )}
-                          </button>
-
-                          {isExpanded && (
-                            <div className="p-3 bg-white dark:bg-[#1d120a] border-t border-taupe/10 dark:border-stone-850 text-[11px]">
-                              {hasIngredients ? (
-                                <>
-                                  <p className="font-bold text-[9px] uppercase tracking-wider text-gray-400 mb-2 font-mono">
-                                    Ingredients:
-                                  </p>
-                                  <ul className="space-y-1 mb-3 pl-1">
-                                    {recipe.ingredients!.map((ing, i) => (
-                                      <li
-                                        key={i}
-                                        className="text-gray-600 dark:text-gray-300 flex justify-between"
-                                      >
-                                        <span>• {ing.name}</span>
-                                        <span className="font-semibold text-gray-400 font-mono">
-                                          {ing.quantity} {ing.unit}
-                                        </span>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                  <button
-                                    onClick={() =>
-                                      importRecipeIngredients(
-                                        recipe.title,
-                                        recipe.ingredients!,
-                                      )
-                                    }
-                                    className="w-full bg-caramel/10 hover:bg-caramel text-caramel hover:text-white text-xs font-bold py-1.5 rounded-full transition-colors cursor-pointer text-center"
-                                  >
-                                    Add Ingredients to List
-                                  </button>
-                                </>
-                              ) : (
-                                <p className="text-gray-500 italic text-[10px]">
-                                  No ingredient details available.
-                                </p>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-
-                {filteredRecipes.length > 5 && (
-                  <div className="flex items-center justify-between pt-3 mt-3 border-t border-taupe/10 dark:border-stone-850 text-xs">
-                    <button
-                      disabled={recipePage === 1}
-                      onClick={() => setRecipePage((p) => Math.max(1, p - 1))}
-                      className="px-3 py-1 bg-gray-100 hover:bg-gray-200 dark:bg-stone-900 dark:hover:bg-stone-850 text-ink dark:text-parchment font-bold rounded-full disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                    >
-                      Prev
-                    </button>
-                    <span className="text-[10px] text-gray-500 dark:text-gray-400 font-mono">
-                      Page {recipePage} of {totalPages}
-                    </span>
-                    <button
-                      disabled={recipePage === totalPages}
-                      onClick={() =>
-                        setRecipePage((p) => Math.min(totalPages, p + 1))
-                      }
-                      className="px-3 py-1 bg-gray-100 hover:bg-gray-200 dark:bg-stone-900 dark:hover:bg-stone-850 text-ink dark:text-parchment font-bold rounded-full disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                    >
-                      Next
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Checklist Column */}
-            <div className="lg:col-span-8 space-y-6">
-              {/* <div className="bg-white dark:bg-[#1d120a] rounded-3xl p-6 shadow-xs border border-taupe/10 transition-colors duration-300"> */}
-              <div className=" transition-colors duration-300">
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left">
-                    <thead>
-                      <tr className="border-b border-gray-100 dark:border-stone-850/80 pb-3 text-xs font-bold text-gray-400 uppercase tracking-wider">
-                        <th className="pb-3 font-semibold w-8"></th>
-                        <th className="pb-3 font-semibold pr-4">
-                          Product Details
-                        </th>
-                        <th className="pb-3 font-semibold text-center w-36">
-                          Quantity
-                        </th>
-                        <th className="pb-3 font-semibold text-right w-24">
-                          Price
-                        </th>
-                        <th className="pb-3 font-semibold text-right w-24">
-                          Amount
-                        </th>
-                        <th className="pb-3 font-semibold text-center w-12"></th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-50 dark:divide-stone-900/60">
-                      {items.map((item) => (
-                        <tr
-                          key={item.id}
-                          className={`group transition-colors ${item.checked
-                              ? "bg-gray-50/20 dark:bg-stone-900/10 text-gray-400 dark:text-stone-500"
-                              : "text-ink dark:text-parchment"
-                            }`}
-                        >
-                          {/* Checkbox */}
-                          <td className="py-4.5 align-middle">
-                            <button
-                              onClick={() => toggleChecked(item.id)}
-                              className="text-gray-400 hover:text-caramel transition-colors cursor-pointer"
-                              title={
-                                item.checked
-                                  ? "Mark as unchecked"
-                                  : "Mark as checked"
-                              }
-                            >
-                              {item.checked ? (
-                                <CheckSquare
-                                  size={20}
-                                  className="text-caramel fill-caramel/10"
-                                />
-                              ) : (
-                                <Square size={20} />
-                              )}
-                            </button>
-                          </td>
-
-                          {/* Details */}
-                          <td className="py-4.5 pr-4 align-middle">
-                            <div>
-                              <h3
-                                className={`font-semibold text-sm transition-all ${item.checked ? "line-through opacity-60" : ""
-                                  }`}
-                              >
-                                {item.name}
-                              </h3>
-                              <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5 font-mono">
-                                Unit: {item.unit}
-                              </p>
-                            </div>
-                          </td>
-
-                          {/* Editable Quantity */}
-                          <td className="py-4.5 text-center align-middle">
-                            <div className="inline-flex items-center bg-gray-50 dark:bg-stone-900/60 rounded-full p-1 border border-taupe/15 dark:border-stone-850">
-                              <button
-                                onClick={() => decrementQty(item.id)}
-                                className="w-7 h-7 rounded-full hover:bg-white dark:hover:bg-[#120905] text-gray-500 hover:text-ink dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer font-bold shadow-xs hover:shadow-xs border border-transparent hover:border-taupe/10"
-                                aria-label="Decrease quantity"
-                              >
-                                <Minus size={12} />
-                              </button>
-                              <input
-                                type="number"
-                                step="any"
-                                min="0"
-                                value={item.quantity}
-                                onChange={(e) =>
-                                  updateQty(
-                                    item.id,
-                                    parseFloat(e.target.value) || 0,
-                                  )
-                                }
-                                className="w-12 text-center bg-transparent border-none text-xs font-bold font-mono text-ink dark:text-parchment focus:outline-none py-0 px-1 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                              />
-                              <button
-                                onClick={() => incrementQty(item.id)}
-                                className="w-7 h-7 rounded-full hover:bg-white dark:hover:bg-[#120905] text-gray-500 hover:text-ink dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer font-bold shadow-xs hover:shadow-xs border border-transparent hover:border-taupe/10"
-                                aria-label="Increase quantity"
-                              >
-                                <Plus size={12} />
-                              </button>
-                            </div>
-                          </td>
-
-                          {/* Price */}
-                          <td className="py-4.5 text-right font-mono text-xs font-semibold align-middle">
-                            {item.price} Ksh
-                          </td>
-
-                          {/* Amount */}
-                          <td className="py-4.5 text-right font-mono text-xs font-bold text-ink dark:text-parchment align-middle">
-                            <span className={item.checked ? "opacity-60" : ""}>
-                              {Math.round(item.price * item.quantity)} Ksh
-                            </span>
-                          </td>
-
-                          {/* Action (Remove) */}
-                          <td className="py-4.5 text-center align-middle">
-                            <button
-                              onClick={() => removeItem(item.id)}
-                              className="text-gray-400 hover:text-red-500 transition-colors p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/20 cursor-pointer"
-                              aria-label={`Remove ${item.name}`}
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Add Custom Ingredient Inline Form */}
-                <form
-                  onSubmit={handleAddCustomItem}
-                  className="w-full mt-6 pt-6 border-t border-gray-100 dark:border-stone-850/80 bg-gray-50/40 dark:bg-stone-900/10 p-4.5 rounded-2xl border border-dashed border-taupe/15"
-                >
-                  <h4 className="font-serif text-sm font-bold mb-3 text-ink dark:text-parchment flex items-center gap-1.5">
-                    <Plus size={15} className="text-caramel" /> Add custom item
-                  </h4>
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 text-xs">
-                    <div className="sm:col-span-4">
-                      <input
-                        type="text"
-                        placeholder="Ingredient name (e.g. Vanilla extract)"
-                        value={customName}
-                        onChange={(e) => setCustomName(e.target.value)}
-                        className="w-full bg-white dark:bg-[#120905] border border-taupe/15 dark:border-stone-850 rounded-full px-4 py-2 text-ink dark:text-parchment focus:ring-1 focus:ring-caramel focus:outline-none"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <input
-                        type="number"
-                        step="any"
-                        min="0.01"
-                        placeholder="Qty"
-                        value={customQty}
-                        onChange={(e) =>
-                          setCustomQty(parseFloat(e.target.value) || 0)
-                        }
-                        className="w-full bg-white dark:bg-[#120905] border border-taupe/15 dark:border-stone-850 rounded-full px-4 py-2 text-ink dark:text-parchment focus:ring-1 focus:ring-caramel focus:outline-none font-mono"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <input
-                        type="text"
-                        placeholder="Unit (e.g. tsp)"
-                        value={customUnit}
-                        onChange={(e) => setCustomUnit(e.target.value)}
-                        className="w-full bg-white dark:bg-[#120905] border border-taupe/15 dark:border-stone-850 rounded-full px-4 py-2 text-ink dark:text-parchment focus:ring-1 focus:ring-caramel focus:outline-none"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <input
-                        type="number"
-                        min="0"
-                        placeholder="Price"
-                        value={customPrice}
-                        onChange={(e) =>
-                          setCustomPrice(parseInt(e.target.value) || 0)
-                        }
-                        className="w-full bg-white dark:bg-[#120905] border border-taupe/15 dark:border-stone-850 rounded-full px-4 py-2 text-ink dark:text-parchment focus:ring-1 focus:ring-caramel focus:outline-none font-mono"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <button
-                        type="submit"
-                        disabled={!customName.trim()}
-                        className="w-full bg-caramel hover:bg-caramel/90 disabled:bg-gray-200 dark:disabled:bg-stone-850 disabled:text-gray-400 text-white font-bold py-2 px-3 rounded-full transition-all cursor-pointer flex items-center justify-center gap-1 shadow-xs"
-                      >
-                        <Plus size={14} /> Add
-                      </button>
-                    </div>
-                  </div>
-                </form>
-              </div>
-            </div>
-
-            {/* Sidebar Column */}
-            <div className="lg:col-span-4 space-y-6">
-              {/* Card 1: Shopping List Summary */}
-              <div className="bg-white dark:bg-[#1d120a] rounded-2xl p-6 shadow-xs border border-taupe/10 transition-colors duration-300">
-                <h2 className="font-serif text-lg font-bold mb-2 text-ink dark:text-parchment pb-2">
-                  Shopping Summary
-                </h2>
-
-                <div className="space-y-3.5 text-sm">
-                  <div className="flex justify-between text-gray-500 dark:text-gray-400">
-                    <span>Total items</span>
-                    <span className="font-bold text-ink dark:text-parchment">
-                      {items.length}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-gray-500 dark:text-gray-400">
-                    <span>Checked off</span>
-                    <span className="font-bold text-ink dark:text-parchment">
-                      {checkedItems} / {items.length}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-gray-500 dark:text-gray-400">
-                    <span>Pending items</span>
-                    <span className="font-bold text-ink dark:text-parchment">
-                      {items.length - checkedItems}
-                    </span>
-                  </div>
-                  <div className="h-px bg-gray-100 dark:bg-stone-850 my-1" />
-                  <div className="flex justify-between items-baseline">
-                    <span className="font-semibold text-gray-600 dark:text-gray-400">
-                      Cost
-                    </span>
-                    <span className="font-serif text-xl font-bold text-caramel font-mono">
-                      {Math.round(totalCost)}{" "}
-                      <span className="text-sm text-caramel">Ksh</span>
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Card 2: Save Current List */}
-              <div className="bg-white dark:bg-[#1d120a] rounded-2xl p-6 shadow-xs border border-taupe/10 transition-colors duration-300">
-                <div className="flex items-center gap-2 mb-3">
-                  <Save size={16} className="text-caramel" />
-                  <h2 className="font-serif text-md font-bold text-ink dark:text-parchment">
-                    Save Current List
-                  </h2>
-                </div>
-                <p className="text-[11px] text-gray-400 mb-4">
-                  Save your active shopping list items to local storage.
-                </p>
-                <form
-                  onSubmit={handleSaveCurrentList}
-                  className="space-y-3 text-xs"
-                >
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
-                      List Name
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Weekly Groceries"
-                      value={listName}
-                      onChange={(e) => setListName(e.target.value)}
-                      className="w-full bg-gray-50 dark:bg-stone-900 border border-taupe/15 dark:border-stone-800 rounded-full px-4 py-2 text-ink dark:text-parchment focus:ring-1 focus:ring-caramel focus:outline-none"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={!listName.trim()}
-                    className="w-full bg-caramel text-white text-xs font-bold py-2 rounded-full transition-all hover:bg-caramel/90 cursor-pointer flex items-center justify-center gap-1 shadow-xs mt-2 disabled:bg-gray-200 dark:disabled:bg-stone-850 disabled:text-gray-400"
-                  >
-                    Save List
-                  </button>
-                </form>
-              </div>
-
-              {/* Saved Lists */}
-              {savedLists.length > 0 && (
-                <div className="bg-white dark:bg-[#1d120a] rounded-2xl p-6 shadow-xs border border-taupe/10 transition-colors duration-300">
-                  <div className="flex items-center gap-2 mb-4">
-                    <ClipboardList size={18} className="text-caramel" />
-                    <h2 className="font-serif text-lg font-bold text-ink dark:text-parchment">
-                      Saved Lists
-                    </h2>
-                  </div>
-
-                  <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
-                    {savedLists.map((list) => (
-                      <div
-                        key={list.id}
-                        className="border border-taupe/10 dark:border-stone-850/60 rounded-2xl overflow-hidden bg-gray-50/40 dark:bg-stone-900/20 p-3 flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <h4 className="text-xs font-bold text-ink dark:text-parchment truncate">
-                            {list.name}
-                          </h4>
-                          <p className="text-[10px] text-gray-400 mt-0.5 font-mono">
-                            {list.items.length}{" "}
-                            {list.items.length === 1 ? "item" : "items"}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            onClick={() => handleLoadSavedList(list)}
-                            className="bg-caramel/10 hover:bg-caramel text-caramel hover:text-white text-[10px] font-bold px-2.5 py-1 rounded-full transition-colors cursor-pointer"
-                          >
-                            Load
-                          </button>
-                          <button
-                            onClick={() => handleDeleteSavedList(list.id)}
-                            className="text-gray-400 hover:text-red-500 transition-colors p-1.5 rounded-full hover:bg-red-50 dark:hover:bg-red-950/20 cursor-pointer"
-                            aria-label={`Delete ${list.name}`}
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Browse Recipes */}
-              <div className="bg-white dark:bg-[#1d120a] rounded-2xl p-6 shadow-xs border border-taupe/10 transition-colors duration-300">
-                <div className="flex items-center gap-2 mb-4">
-                  <BookOpen size={18} className="text-caramel" />
-                  <h2 className="font-serif text-lg font-bold text-ink dark:text-parchment">
-                    Browse Recipes
-                  </h2>
-                </div>
-
-                <div className="relative mb-4">
-                  <input
-                    type="text"
-                    placeholder="Search recipes to import..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full text-xs pl-9 pr-4 py-2 border border-taupe/15 dark:border-stone-800 rounded-full bg-gray-50 dark:bg-stone-900 text-ink dark:text-parchment focus:ring-1 focus:ring-caramel focus:outline-none"
-                  />
-                  <Search
-                    size={14}
-                    className="absolute left-3.5 top-2.5 text-gray-400"
-                  />
-                </div>
-
-                <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
-                  {filteredRecipes.length === 0 ? (
-                    <p className="text-xs text-gray-500 dark:text-gray-400 text-center py-6">
-                      No recipes found.
-                    </p>
-                  ) : (
-                    paginatedRecipes.map((recipe) => {
-                      const isExpanded = expandedRecipeId === recipe.id;
-                      const hasIngredients =
-                        recipe.ingredients && recipe.ingredients.length > 0;
-                      return (
-                        <div
-                          key={recipe.id}
-                          className="border border-taupe/10 dark:border-stone-850/60 rounded-xl overflow-hidden bg-gray-50/40 dark:bg-stone-900/20"
-                        >
-                          <button
-                            onClick={() =>
-                              setExpandedRecipeId(isExpanded ? null : recipe.id)
-                            }
-                            className="w-full flex items-center justify-between p-3 text-left hover:bg-gray-100/50 dark:hover:bg-stone-850/30 transition-colors"
-                          >
-                            <div className="min-w-0 pr-2">
-                              <div className="flex items-center gap-1.5">
-                                <h4 className="text-xs font-bold text-ink dark:text-parchment truncate">
-                                  {recipe.title}
-                                </h4>
-                                {recipe.isCustom && (
-                                  <span className="text-[8px] font-bold bg-caramel/10 text-caramel px-1.5 py-0.25 rounded-full">
-                                    Saved
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-[9px] text-gray-400 capitalize mt-0.5 font-mono">
-                                {recipe.dish_category.replace("_", " ")}
-                              </p>
-                            </div>
-                            {isExpanded ? (
-                              <ChevronUp size={12} className="text-gray-400" />
-                            ) : (
-                              <ChevronDown
-                                size={12}
-                                className="text-gray-400"
-                              />
-                            )}
-                          </button>
-
-                          {isExpanded && (
-                            <div className="p-3 bg-white dark:bg-[#1d120a] border-t border-taupe/10 dark:border-stone-850 text-[11px]">
-                              {hasIngredients ? (
-                                <>
-                                  <p className="font-bold text-[9px] uppercase tracking-wider text-gray-400 mb-2 font-mono">
-                                    Ingredients:
-                                  </p>
-                                  <ul className="space-y-1 mb-3 pl-1">
-                                    {recipe.ingredients!.map((ing, i) => (
-                                      <li
-                                        key={i}
-                                        className="text-gray-600 dark:text-gray-300 flex justify-between"
-                                      >
-                                        <span>• {ing.name}</span>
-                                        <span className="font-semibold text-gray-400 font-mono">
-                                          {ing.quantity} {ing.unit}
-                                        </span>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                  <button
-                                    onClick={() =>
-                                      importRecipeIngredients(
-                                        recipe.title,
-                                        recipe.ingredients!,
-                                      )
-                                    }
-                                    className="w-full bg-caramel/10 hover:bg-caramel text-caramel hover:text-white text-xs font-bold py-1.5 rounded-full transition-colors cursor-pointer text-center"
-                                  >
-                                    Add Ingredients to List
-                                  </button>
-                                </>
-                              ) : (
-                                <p className="text-gray-500 italic text-[10px]">
-                                  No ingredient details available.
-                                </p>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-
-                {filteredRecipes.length > 5 && (
-                  <div className="flex items-center justify-between pt-3 mt-3 border-t border-taupe/10 dark:border-stone-850 text-xs">
-                    <button
-                      disabled={recipePage === 1}
-                      onClick={() => setRecipePage((p) => Math.max(1, p - 1))}
-                      className="px-3 py-1 bg-gray-100 hover:bg-gray-200 dark:bg-stone-900 dark:hover:bg-stone-850 text-ink dark:text-parchment font-bold rounded-full disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                    >
-                      Prev
-                    </button>
-                    <span className="text-[10px] text-gray-500 dark:text-gray-400 font-mono">
-                      Page {recipePage} of {totalPages}
-                    </span>
-                    <button
-                      disabled={recipePage === totalPages}
-                      onClick={() =>
-                        setRecipePage((p) => Math.min(totalPages, p + 1))
-                      }
-                      className="px-3 py-1 bg-gray-100 hover:bg-gray-200 dark:bg-stone-900 dark:hover:bg-stone-850 text-ink dark:text-parchment font-bold rounded-full disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                    >
-                      Next
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
+    <main className="page font-sans text-ink">
+      {/* Toast Notification (live region stays mounted so it is announced) */}
+      <div role="status" className="fixed right-4 top-6 z-50 max-w-[calc(100vw-2rem)]">
+        {toastMsg && (
+          <div className="flex items-center gap-2 rounded-2xl bg-ink px-4 py-3 text-canvas shadow-lg">
+            <CheckSquare size={18} className="shrink-0 text-caramel" />
+            <span className="text-sm font-semibold">{toastMsg}</span>
           </div>
         )}
       </div>
-    </div>
+
+      <div className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end md:mb-14">
+        <div>
+          <span className="eyebrow">Kitchen planner</span>
+          <h1 className="page-title">Shopping List</h1>
+          <p className="mt-3 text-sm text-muted">
+            Organize your kitchen ingredients and plan your grocery shopping
+          </p>
+        </div>
+
+        {items.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<Copy size={14} />}
+              onClick={handleCopyList}
+              title="Copy checklist text to clipboard"
+            >
+              Copy List
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<Download size={14} />}
+              onClick={handleDownloadList}
+              title="Download list as text file"
+            >
+              Download
+            </Button>
+
+            {showConfirmClear ? (
+              <div className="flex items-center gap-1">
+                <span className="px-2 text-xs font-bold text-red-600 dark:text-red-400">
+                  Are you sure?
+                </span>
+                <Button variant="outline" size="sm" onClick={handleClearList}>
+                  Yes
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setShowConfirmClear(false)}>
+                  No
+                </Button>
+              </div>
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<Trash2 size={14} />}
+                onClick={() => setShowConfirmClear(true)}
+                title="Clear all ingredients"
+              >
+                Clear List
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+        {/* Checklist Column */}
+        <div className="min-w-0 space-y-8 lg:col-span-8">
+          {items.length === 0 ? (
+            <div className="py-8 text-center">
+              <ClipboardList size={48} className="mx-auto mb-4 text-subtle" />
+              <h2 className="mb-2 font-display text-2xl font-bold">
+                Your Shopping List is Empty
+              </h2>
+              <p className="mx-auto max-w-md text-sm text-muted">
+                Add custom ingredients using the form or import ingredients from
+                existing recipes.
+              </p>
+            </div>
+          ) : (
+            <div>
+              <div
+                aria-hidden="true"
+                className={`${rowGrid} !hidden border-b border-line pb-3 text-[10px] font-medium uppercase tracking-[0.2em] text-subtle sm:!grid`}
+              >
+                <span className="w-8" />
+                <span>Item</span>
+                <span className="text-center">Quantity</span>
+                <span className="text-right">Price</span>
+                <span className="text-right">Amount</span>
+                <span className="w-7" />
+              </div>
+              <ul className="divide-y divide-line">
+                {items.map((item) => (
+                  <li key={item.id} className={`${rowGrid} py-4`}>
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={item.checked}
+                      aria-label={item.name}
+                      onClick={() => toggleChecked(item.id)}
+                      className={`${iconButton} col-start-1 row-start-1 w-8 hover:text-caramel`}
+                    >
+                      {item.checked ? (
+                        <CheckSquare size={20} className="text-caramel" />
+                      ) : (
+                        <Square size={20} />
+                      )}
+                    </button>
+
+                    <div className="col-start-2 row-start-1 min-w-0">
+                      <h3
+                        className={`break-words text-sm font-semibold ${item.checked ? "text-subtle line-through" : ""}`}
+                      >
+                        {item.name}
+                      </h3>
+                      <p className="mt-0.5 text-[11px] text-subtle">
+                        Unit: {item.unit}
+                        <span className="sm:hidden"> · {item.price} Ksh each</span>
+                      </p>
+                    </div>
+
+                    <div className="col-start-2 row-start-2 inline-flex items-center justify-self-start rounded-full bg-surface p-1 sm:col-start-3 sm:row-start-1 sm:justify-self-center">
+                      <button
+                        type="button"
+                        onClick={() => decrementQty(item.id)}
+                        className={stepButton}
+                        aria-label={`Decrease ${item.name} quantity`}
+                      >
+                        <Minus size={12} />
+                      </button>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        aria-label={`${item.name} quantity`}
+                        value={item.quantity}
+                        onChange={(e) => updateQty(item.id, parseFloat(e.target.value) || 0)}
+                        className="w-12 rounded-md bg-transparent px-1 text-center text-xs font-bold tabular-nums focus-visible:outline-2 focus-visible:outline-caramel [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => incrementQty(item.id)}
+                        className={stepButton}
+                        aria-label={`Increase ${item.name} quantity`}
+                      >
+                        <Plus size={12} />
+                      </button>
+                    </div>
+
+                    <span className="hidden text-right text-xs tabular-nums text-muted sm:col-start-4 sm:row-start-1 sm:block">
+                      {item.price} Ksh
+                    </span>
+                    <span
+                      className={`col-start-3 row-start-2 text-right text-xs font-bold tabular-nums sm:col-start-5 sm:row-start-1 ${item.checked ? "text-subtle" : ""}`}
+                    >
+                      {Math.round(item.price * item.quantity)} Ksh
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => removeItem(item.id)}
+                      className={`${iconButton} col-start-3 row-start-1 justify-self-end hover:text-red-500 sm:col-start-6`}
+                      aria-label={`Remove ${item.name}`}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <form onSubmit={handleAddCustomItem} className="card">
+            <h2 className="mb-4 font-display text-lg font-bold">Add custom item</h2>
+            <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-12">
+              <label className="col-span-2 sm:col-span-4">
+                <span className={fieldLabel}>Item name</span>
+                <input
+                  type="text"
+                  placeholder="e.g. Fresh milk"
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value)}
+                  className="field"
+                />
+              </label>
+              <label className="min-w-0 sm:col-span-2">
+                <span className={fieldLabel}>Qty</span>
+                <input
+                  type="number"
+                  step="any"
+                  min="0.01"
+                  value={customQty}
+                  onChange={(e) => setCustomQty(parseFloat(e.target.value) || 0)}
+                  className="field"
+                />
+              </label>
+              <label className="min-w-0 sm:col-span-2">
+                <span className={fieldLabel}>Unit</span>
+                <input
+                  type="text"
+                  placeholder="pcs"
+                  value={customUnit}
+                  onChange={(e) => setCustomUnit(e.target.value)}
+                  className="field"
+                />
+              </label>
+              <label className="min-w-0 sm:col-span-2">
+                <span className={fieldLabel}>Price (Ksh)</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={customPrice}
+                  onChange={(e) => setCustomPrice(parseInt(e.target.value) || 0)}
+                  className="field"
+                />
+              </label>
+              <Button
+                type="submit"
+                variant="primary"
+                icon={<Plus size={14} />}
+                disabled={!customName.trim()}
+                className="!px-3 py-3 sm:col-span-2"
+              >
+                Add
+              </Button>
+            </div>
+          </form>
+        </div>
+
+        {/* Sidebar Column */}
+        <div className="min-w-0 space-y-6 lg:col-span-4">
+          {items.length > 0 && (
+            <>
+              <div className="card">
+                <h2 className="mb-4 font-display text-lg font-bold">Shopping Summary</h2>
+                <dl className="space-y-3 text-sm">
+                  {[
+                    ["Total items", items.length],
+                    ["Checked off", `${checkedItems} / ${items.length}`],
+                    ["Pending items", items.length - checkedItems],
+                  ].map(([label, value]) => (
+                    <div key={label} className="flex justify-between">
+                      <dt className="text-muted">{label}</dt>
+                      <dd className="font-bold tabular-nums">{value}</dd>
+                    </div>
+                  ))}
+                  <div className="flex items-baseline justify-between pt-3">
+                    <dt className="font-semibold text-muted">Estimated cost</dt>
+                    <dd className="font-display text-2xl font-bold tabular-nums text-caramel">
+                      {Math.round(totalCost)} <span className="text-sm">Ksh</span>
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              <form onSubmit={handleSaveCurrentList} className="card">
+                <div className="mb-2 flex items-center gap-2">
+                  <Save size={16} className="text-caramel" />
+                  <h2 className="font-display text-lg font-bold">Save Current List</h2>
+                </div>
+                <p className="mb-4 text-xs text-subtle">
+                  Save your active shopping list items to this browser.
+                </p>
+                <label>
+                  <span className={fieldLabel}>List name</span>
+                  <input
+                    type="text"
+                    placeholder="e.g. Weekly Groceries"
+                    value={listName}
+                    onChange={(e) => setListName(e.target.value)}
+                    className="field"
+                  />
+                </label>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  fullWidth
+                  disabled={!listName.trim()}
+                  className="mt-3"
+                >
+                  Save List
+                </Button>
+              </form>
+            </>
+          )}
+
+          {savedLists.length > 0 && (
+            <div className="card">
+              <div className="mb-4 flex items-center gap-2">
+                <ClipboardList size={18} className="text-caramel" />
+                <h2 className="font-display text-lg font-bold">Saved Lists</h2>
+              </div>
+              <ul className="max-h-[300px] space-y-2 overflow-y-auto">
+                {savedLists.map((list) => (
+                  <li
+                    key={list.id}
+                    className="flex items-center justify-between gap-2 rounded-2xl bg-surface p-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <h3 className="truncate text-xs font-bold">{list.name}</h3>
+                      <p className="mt-0.5 text-[10px] text-subtle">
+                        {list.items.length} {list.items.length === 1 ? "item" : "items"}
+                      </p>
+                    </div>
+                    <Button variant="ghost" size="sm" onClick={() => handleLoadSavedList(list)}>
+                      Load
+                    </Button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSavedList(list.id)}
+                      className={`${iconButton} hover:text-red-500`}
+                      aria-label={`Delete ${list.name}`}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="card">
+            <div className="mb-4 flex items-center gap-2">
+              <BookOpen size={18} className="text-caramel" />
+              <h2 className="font-display text-lg font-bold">Browse Recipes</h2>
+            </div>
+
+            <div className="relative mb-4">
+              <input
+                type="search"
+                aria-label="Search recipes to import"
+                placeholder="Search recipes to import..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setRecipePage(1);
+                }}
+                className="field pl-9"
+              />
+              <Search
+                size={14}
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-subtle"
+              />
+            </div>
+
+            <div className="max-h-[300px] space-y-2 overflow-y-auto">
+              {filteredRecipes.length === 0 ? (
+                <p className="py-6 text-center text-xs text-muted">No recipes found.</p>
+              ) : (
+                paginatedRecipes.map((recipe) => {
+                  const isExpanded = expandedRecipeId === recipe.id;
+                  const Chevron = isExpanded ? ChevronUp : ChevronDown;
+                  return (
+                    <div key={recipe.id} className="rounded-2xl bg-surface">
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() => setExpandedRecipeId(isExpanded ? null : recipe.id)}
+                        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-2xl p-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-caramel"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs font-bold">{recipe.title}</span>
+                          <span className="mt-0.5 block text-[10px] capitalize text-subtle">
+                            {recipe.dish_category.replace("_", " ")}
+                          </span>
+                        </span>
+                        <Chevron size={14} className="shrink-0 text-subtle" />
+                      </button>
+
+                      {isExpanded && (
+                        <div className="px-3 pb-3 text-[11px]">
+                          {recipe.ingredients?.length ? (
+                            <>
+                              <ul className="mb-3 space-y-1">
+                                {recipe.ingredients.map((ing, i) => (
+                                  <li key={i} className="flex justify-between gap-3 text-muted">
+                                    <span>{ing.name}</span>
+                                    <span className="shrink-0 tabular-nums text-subtle">
+                                      {ing.quantity} {ing.unit}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                fullWidth
+                                onClick={() =>
+                                  importRecipeIngredients(recipe.title, recipe.ingredients!)
+                                }
+                              >
+                                Add Ingredients to List
+                              </Button>
+                            </>
+                          ) : (
+                            <p className="italic text-muted">No ingredient details available.</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {filteredRecipes.length > 5 && (
+              <div className="mt-3 flex items-center justify-between">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={recipePage === 1}
+                  onClick={() => setRecipePage((p) => Math.max(1, p - 1))}
+                >
+                  Prev
+                </Button>
+                <span className="text-[10px] tabular-nums text-muted">
+                  Page {recipePage} of {totalPages}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={recipePage === totalPages}
+                  onClick={() => setRecipePage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Next
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </main>
   );
 }

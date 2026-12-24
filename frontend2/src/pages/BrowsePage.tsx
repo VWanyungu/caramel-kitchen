@@ -98,12 +98,19 @@ export function BrowsePage() {
     }
   };
 
-  return (
-    <div className="min-h-screen ">
-      {/* <Navbar /> */}
+  const onRecipes = activeTab === "recipes";
+  const onCategories = activeTab === "categories";
+  const viewClass = (active: boolean) =>
+    `transition-all duration-500 motion-reduce:transition-none ${
+      active
+        ? "opacity-100 translate-y-0"
+        : "opacity-0 translate-y-4 pointer-events-none absolute inset-x-4 top-0"
+    }`;
 
-      <div className="lg:px-52">
-        {/* <Hero /> */}
+  return (
+    <div className="min-h-screen">
+      <div className="page py-6 md:py-8">
+        <h1 className="sr-only">Browse recipes</h1>
 
         <SearchFilterBar
           query={filters.q}
@@ -123,15 +130,16 @@ export function BrowsePage() {
           onApply={(next) => setFilters(next)}
         />
 
-        <main className=" px-8 lg:px-24 relative overflow-hidden min-h-125">
+        {/* overflow-clip, not hidden: hidden would capture the cards' .reveal scroll timeline */}
+        <main className="relative -mx-4 min-h-125 overflow-clip px-4">
           {/* Recipes view */}
-          <div
-            className={`transition-all duration-500 ease-in-out ${
-              activeTab === "recipes"
-                ? "opacity-100 translate-y-0 scale-100"
-                : "opacity-0 translate-y-4 scale-95 pointer-events-none absolute inset-x-8 lg:inset-x-24 top-6"
-            }`}
-          >
+          <div className={viewClass(onRecipes)} inert={!onRecipes}>
+            {recipes === PLACEHOLDER_RECIPES && (
+              <p className="mb-6 text-sm text-muted">
+                Showing sample recipes. Search and filters don't apply to these
+                yet.
+              </p>
+            )}
             <RecipeGrid
               recipes={recipes}
               status={status}
@@ -141,18 +149,19 @@ export function BrowsePage() {
           </div>
 
           {/* Categories view */}
-          <div
-            className={`transition-all duration-500 ease-in-out ${
-              activeTab === "categories"
-                ? "opacity-100 translate-y-0 scale-100"
-                : "opacity-0 -translate-y-4 scale-95 pointer-events-none absolute inset-x-8 lg:inset-x-24 top-6"
-            }`}
-          >
+          <div className={viewClass(onCategories)} inert={!onCategories}>
             <CategoriesGrid
               onSelectCategory={handleSelectCategory}
               onSurpriseMe={handleSurpriseMe}
             />
           </div>
+
+          {!onRecipes && !onCategories && (
+            <p className="py-16 text-center text-muted">
+              This tab isn't available yet. Browse Recipes or Categories in the
+              meantime.
+            </p>
+          )}
         </main>
       </div>
     </div>

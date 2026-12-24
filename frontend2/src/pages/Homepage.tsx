@@ -6,18 +6,18 @@ import { PricingPage } from "./PricingPage";
 export function HomePage() {
   return (
     <div className="min-h-screen ">
-      <div className="lg:px-52">
+      <div className="lg:px-32">
         <Hero />
 
-        <div className="mt-8">
+        <div className="reveal mt-8">
           <Features />
         </div>
 
-        <div className="mt-8">
-          <PricingPage />
+        <div className="reveal mt-8">
+          <PricingPage embedded />
         </div>
 
-        <div className="mt-8">
+        <div className="reveal mt-8">
           <SocialShowcase />
         </div>
 

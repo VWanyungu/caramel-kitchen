@@ -8,7 +8,7 @@ export function RoleRoute({ children }: { children: ReactNode }) {
 
   return (
     <ProtectedRoute>
-      {isCreator ? children : <Navigate to="/dashboard" replace />}
+      {isCreator ? children : <Navigate to="/" replace />}
     </ProtectedRoute>
   )
 }

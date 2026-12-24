@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export type StepImage = {
   src: string;
@@ -16,10 +16,12 @@ export function StepImageCarousel({
   stepTitle,
 }: StepImageCarouselProps) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const openerRef = useRef<HTMLButtonElement | null>(null);
   const hasMultipleImages = images.length > 1;
 
   const closeLightbox = useCallback(() => {
     setSelectedIndex(null);
+    openerRef.current?.focus();
   }, []);
 
   const showPrevious = useCallback(() => {
@@ -63,16 +65,20 @@ export function StepImageCarousel({
     <>
       <div className="mt-4 w-full overflow-hidden rounded-xl">
         <div
-          className="flex gap-3 overflow-x-auto p-3 scroll-smooth"
+          role="group"
+          className="flex gap-3 overflow-x-auto py-1 motion-safe:scroll-smooth"
           aria-label={`${stepTitle} images`}
         >
           {images.map((image, index) => (
             <button
               key={`${image.src}-${index}`}
               type="button"
-              onClick={() => setSelectedIndex(index)}
+              onClick={(event) => {
+                openerRef.current = event.currentTarget;
+                setSelectedIndex(index);
+              }}
               aria-label={`View ${image.alt ?? `${stepTitle} image ${index + 1}`}`}
-              className=" border border-gray-100 hover:cursor-pointer aspect-square h-28 w-28 shrink-0 overflow-hidden rounded-lg bg-gray-50 transition-transform duration-150 hover:scale-[1.02] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-caramel sm:h-40 sm:w-40"
+              className="aspect-square h-28 w-28 shrink-0 cursor-pointer overflow-hidden rounded-xl bg-surface transition-opacity duration-150 hover:opacity-90 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-caramel sm:h-40 sm:w-40"
             >
               <img
                 src={image.src}
@@ -85,7 +91,7 @@ export function StepImageCarousel({
       </div>
 
       {selectedImage && selectedIndex !== null && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-espresso/90 p-4 backdrop-blur-xs">
           <button
             type="button"
             aria-label="Close image preview"
@@ -101,9 +107,10 @@ export function StepImageCarousel({
           >
             <button
               type="button"
+              autoFocus
               onClick={closeLightbox}
               aria-label="Close"
-              className="absolute -top-12 right-0 flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white transition-colors hover:bg-black/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="absolute -top-12 right-0 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               <X size={20} />
             </button>
@@ -123,7 +130,7 @@ export function StepImageCarousel({
                   type="button"
                   onClick={showPrevious}
                   aria-label="Previous image"
-                  className="absolute left-0 top-1/2 flex h-10 w-10 -translate-x-3 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white transition-colors hover:bg-black/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:-translate-x-14"
+                  className="absolute left-0 top-1/2 flex h-10 w-10 -translate-x-3 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:-translate-x-14"
                 >
                   <ChevronLeft size={20} />
                 </button>
@@ -132,7 +139,7 @@ export function StepImageCarousel({
                   type="button"
                   onClick={showNext}
                   aria-label="Next image"
-                  className="absolute right-0 top-1/2 flex h-10 w-10 -translate-y-1/2 translate-x-3 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white transition-colors hover:bg-black/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:translate-x-14"
+                  className="absolute right-0 top-1/2 flex h-10 w-10 -translate-y-1/2 translate-x-3 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:translate-x-14"
                 >
                   <ChevronRight size={20} />
                 </button>

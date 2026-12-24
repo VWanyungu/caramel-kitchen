@@ -3,7 +3,6 @@ import {
   CalendarPlus,
   Camera,
   Clock,
-  DollarSign,
   Lightbulb,
   ShoppingCart,
   Users,
@@ -18,14 +17,37 @@ import { StepImageCarousel } from "../components/StepImageCarousel";
 import { AllergenAlert } from "../components/AllergenAlert";
 import { RecipeComments } from "../components/RecipeComments";
 import { RecipeRatingModule } from "../components/RecipeRatingModule";
-import { apiGet } from "../lib/api";
+import { apiGet, apiPost, ApiError } from "../lib/api";
+import { usePremiumModal } from "../context/PremiumModalContext";
+import type { RecipeCard as RecipeCardData } from "../features/browse/types";
 
 export function RecipeDetailPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id = "" } = useParams<{ id: string }>();
+  const [attempt, setAttempt] = useState(0);
+  // Keyed so all per-recipe state resets on navigation and retry.
+  return (
+    <RecipeDetail
+      key={`${id}:${attempt}`}
+      id={id}
+      onRetry={() => setAttempt((n) => n + 1)}
+    />
+  );
+}
+
+function RecipeDetail({ id, onRetry }: { id: string; onRetry: () => void }) {
+  const { openPremiumModal, isPremium } = usePremiumModal();
   const [recipe, setRecipe] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [isSample, setIsSample] = useState(false);
+  // null = loading, "error" = request failed
+  const [related, setRelated] = useState<RecipeCardData[] | "error" | null>(
+    null,
+  );
 
   const [isSaved, setIsSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [isInMealPlan, setIsInMealPlan] = useState(false);
   const [isShoppingListSaved, setIsShoppingListSaved] = useState(false);
 
@@ -41,17 +63,57 @@ export function RecipeDetailPage() {
     }));
   };
 
-  useEffect(() => {
-    if (!id) return;
-    setLoading(true);
-    setCheckedIngredients({});
+  // The API has no unsave endpoint, so un-saving is local (same as RecipeCard).
+  const toggleSave = async () => {
+    if (saving) return;
+    setSaveError("");
+    if (isSaved) {
+      setIsSaved(false);
+      return;
+    }
+    setIsSaved(true);
+    setSaving(true);
+    try {
+      await apiPost(`/recipes/${id}/save`);
+    } catch (e) {
+      setIsSaved(false);
+      setSaveError(
+        e instanceof ApiError && e.status === 401
+          ? "Sign in to save recipes."
+          : "Could not save this recipe. Please try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
 
+  const toggleMealPlan = () => {
+    if (!isPremium) {
+      openPremiumModal({
+        featureName: "Meal Plans",
+        featureDescription:
+          "Meal planning is available to Caramel Silver & Bronze plan members.",
+      });
+      return;
+    }
+    setIsInMealPlan((prev) => !prev);
+  };
+
+  useEffect(() => {
+    apiGet<{ data: RecipeCardData[] }>("/recipes", { limit: 5 }, { auth: false })
+      .then(({ data }) =>
+        setRelated(data.filter((r) => r.id !== id).slice(0, 4)),
+      )
+      .catch(() => setRelated("error"));
+  }, [id]);
+
+  useEffect(() => {
     apiGet<{ data: any }>(`/recipes/${id}`, undefined, { auth: false })
       .then(({ data }) => {
         setRecipe(data);
         setLoading(false);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         // Fallback to placeholder recipe
         const placeholder = PLACEHOLDER_RECIPES.find((r) => r.id === id);
         if (placeholder) {
@@ -273,42 +335,51 @@ export function RecipeDetailPage() {
             ];
           }
           setRecipe(enriched);
+          setIsSample(true);
         } else {
           setRecipe(null);
+          setLoadFailed(!(error instanceof ApiError && error.status === 404));
         }
         setLoading(false);
       });
   }, [id]);
 
-  // Related recipes using existing RecipeCard component
-  const relatedRecipes = PLACEHOLDER_RECIPES.filter((r) => r.id !== id).slice(
-    0,
-    4,
-  );
-
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50/50 dark:bg-[#120905] transition-colors duration-300">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-caramel border-t-transparent" />
+      <div
+        role="status"
+        className="flex min-h-[60dvh] items-center justify-center"
+      >
+        <div className="h-8 w-8 animate-spin motion-reduce:animate-none rounded-full border-4 border-caramel border-t-transparent" />
+        <span className="sr-only">Loading recipe</span>
       </div>
     );
   }
 
   if (!recipe) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-gray-50/50 dark:bg-[#120905] text-ink dark:text-parchment font-sans p-6 transition-colors duration-300">
-        <h2 className="text-xl font-bold text-ink dark:text-parchment">
-          Recipe not found
-        </h2>
-        <p className="text-gray-500 dark:text-gray-400 mt-2 text-center">
-          The recipe you are looking for does not exist or has been removed.
+      <div className="page flex min-h-[60dvh] flex-col items-center justify-center text-center">
+        <h1 className="font-display text-2xl font-bold text-ink">
+          {loadFailed ? "Couldn't load this recipe" : "Recipe not found"}
+        </h1>
+        <p className="mt-2 text-sm text-muted">
+          {loadFailed
+            ? "Check your connection and try again."
+            : "The recipe you are looking for does not exist or has been removed."}
         </p>
-        <Link
-          to="/"
-          className="mt-6 rounded-full bg-caramel hover:bg-caramel/90 px-6 py-2.5 text-white font-semibold shadow-md transition-colors"
-        >
-          Back to Browse
-        </Link>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          {loadFailed && (
+            <Button variant="primary" onClick={onRetry}>
+              Try again
+            </Button>
+          )}
+          <Link
+            to="/browse"
+            className="rounded-full px-6 py-2.5 text-xs font-semibold text-caramel hover:underline"
+          >
+            Back to Browse
+          </Link>
+        </div>
       </div>
     );
   }
@@ -319,185 +390,164 @@ export function RecipeDetailPage() {
     (recipe.total_time_mins ? recipe.total_time_mins - prepTime : 20);
   // const totalTime = recipe.total_time_mins || (prepTime + cookTime);
 
-  return (
-    <div className="bg-gray-50/50 dark:bg-[#120905] pb-20 px-8 lg:px-52 text-ink dark:text-parchment transition-colors duration-300">
-      <main className="mx-auto px-4 sm:px-6 lg:px-24 pt-6">
-        {/* Hero Image Banner */}
-        <div className="relative aspect-[21/9] min-h-[360px] sm:min-h-[440px] w-full overflow-hidden rounded-3xl shadow-xl">
-          <img
-            src={recipe.thumbnail_url || "/tuscan-pasta-hero.jpg"}
-            alt={recipe.title}
-            className="h-full w-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
+  const metrics = [
+    { icon: Clock, label: "Prep Time", value: `${prepTime} Min` },
+    { icon: Clock, label: "Cook Time", value: `${cookTime} Min` },
+    { icon: Users, label: "Servings", value: recipe.serving_size || 4 },
+  ];
+  const macros = [
+    ["Protein", recipe.macros?.protein_g],
+    ["Fat", recipe.macros?.fat_g],
+    ["Carbs", recipe.macros?.carbs_g],
+    ["Fibre", recipe.macros?.fibre_g],
+  ];
+  const allergens: string[] = recipe.allergens?.length
+    ? recipe.allergens
+    : (recipe.dietary_flags ?? []).filter(
+        (f: string) =>
+          ![
+            "vegan",
+            "vegetarian",
+            "gluten_free",
+            "dairy_free",
+            "halal",
+            "keto",
+            "low_carb",
+          ].includes(f),
+      );
+  const sectionTitle = "font-display text-lg font-semibold text-ink";
+  const label = "text-[10px] font-medium uppercase tracking-[0.2em] text-subtle";
 
-          <div className="absolute bottom-6 left-6 right-6 sm:bottom-10 sm:left-10 sm:right-10 text-white font-sans">
-            <div className="flex items-center gap-2 mb-3">
-              <span className="rounded-full bg-caramel px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-white">
-                {recipe.course || "Main"}
-              </span>
-              <span className="rounded-full bg-white/20 backdrop-blur-md px-3.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white border border-white/30 capitalize">
+  return (
+    <div className="page pt-6 md:pt-8 font-sans text-ink">
+      {isSample && (
+        <p role="status" className="mb-4 text-sm text-muted">
+          The kitchen server is unavailable, so this is sample recipe content.
+        </p>
+      )}
+
+      {/* Hero Image Banner */}
+      <div className="relative flex min-h-[360px] sm:min-h-[440px] w-full flex-col justify-end overflow-hidden rounded-3xl shadow-lg lg:aspect-[21/9]">
+        <img
+          src={recipe.thumbnail_url || "/tuscan-pasta-hero.jpg"}
+          alt={recipe.title}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-espresso/90 via-espresso/45 to-transparent" />
+
+        <div className="relative p-6 sm:p-10 text-white">
+          <div className="flex flex-wrap items-center gap-2 mb-3">
+            <span className="rounded-full bg-caramel px-3 py-1 text-[10px] font-medium uppercase tracking-[0.2em]">
+              {recipe.course || "Main"}
+            </span>
+            {recipe.difficulty && (
+              <span className="rounded-full bg-white/20 backdrop-blur-md px-3 py-1 text-[10px] font-medium uppercase tracking-[0.2em]">
                 {recipe.difficulty}
               </span>
-            </div>
+            )}
+          </div>
 
-            <h1 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-medium tracking-tight text-white mb-2">
-              {recipe.title}
-            </h1>
-            <p className="max-w-2xl text-xs sm:text-sm lg:text-base font-light text-white/90 leading-relaxed">
-              {recipe.description ||
-                "A delicious, carefully curated recipe designed to delight your senses and satisfy your culinary cravings."}
+          <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight mb-2">
+            {recipe.title}
+          </h1>
+          {recipe.description && (
+            <p className="max-w-2xl text-sm lg:text-base font-light text-white/90 leading-relaxed">
+              {recipe.description}
             </p>
-          </div>
+          )}
         </div>
+      </div>
 
-        {/* Metrics & Action Bar */}
-        <div className="mt-6 rounded-xl bg-white dark:bg-[#1d120a] border border-taupe/15 dark:border-stone-850 p-10 shadow-xs flex flex-wrap items-center justify-between gap-6 font-sans transition-colors duration-300">
-          {/* Key Metrics */}
-          <div className="flex items-center gap-6 sm:gap-8 flex-wrap">
-            <div className="flex flex-col items-center">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 flex items-center gap-1 mb-1">
-                <Clock size={13} /> Prep Time
-              </span>
-              <span className="font-bold text-sm text-ink dark:text-white/70">
-                {prepTime} Min
-              </span>
+      {/* Metrics & Action Bar */}
+      <div className="card mt-6 flex flex-wrap items-center justify-between gap-6">
+        <dl className="flex flex-wrap gap-x-10 gap-y-4">
+          {metrics.map(({ icon: Icon, label: name, value }) => (
+            <div key={name}>
+              <dt className={`${label} flex items-center gap-1.5 mb-1`}>
+                <Icon size={13} aria-hidden /> {name}
+              </dt>
+              <dd className="text-sm font-bold text-ink">{value}</dd>
             </div>
+          ))}
+        </dl>
 
-            <div className="h-8 w-px bg-gray-200 dark:bg-stone-700 hidden sm:block" />
-
-            <div className="flex flex-col items-center">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 flex items-center gap-1 mb-1">
-                <Clock size={13} /> Cook Time
-              </span>
-              <span className="font-bold text-sm text-ink dark:text-white/70">
-                {cookTime} Min
-              </span>
-            </div>
-
-            <div className="h-8 w-px bg-gray-200 dark:bg-stone-700 hidden sm:block" />
-
-            <div className="flex flex-col items-center">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 flex items-center gap-1 mb-1">
-                <Users size={13} /> Servings
-              </span>
-              <span className="font-bold text-sm text-ink dark:text-white/70">
-                {recipe.serving_size || 4} Servings
-              </span>
-            </div>
-
-            <div className="h-8 w-px bg-gray-200 dark:bg-stone-700 hidden sm:block" />
-
-            <div className="flex flex-col items-center">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 flex items-center gap-1 mb-1">
-                <DollarSign size={13} /> Cost
-              </span>
-              <span className="font-bold text-sm text-ink dark:text-white/70">
-                450 Ksh
-              </span>
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              variant="primary"
-              size="md"
-              icon={
-                <Bookmark
-                  size={16}
-                  className={
-                    isSaved
-                      ? "fill-white text-white"
-                      : "fill-transparent text-white"
-                  }
-                />
-              }
-              onClick={() => setIsSaved((prev) => !prev)}
-              className="!bg-caramel hover:!bg-caramel/90"
-            >
-              {isSaved ? "Saved" : "Save Recipe"}
-            </Button>
-            <Button
-              variant="outline"
-              size="md"
-              icon={
-                <CalendarPlus
-                  size={16}
-                  className={isInMealPlan ? "text-caramel" : "text-ink"}
-                />
-              }
-              onClick={() => setIsInMealPlan((prev) => !prev)}
-            >
-              {isInMealPlan ? "Added to Meal Plan" : "Add to Meal Plan"}
-            </Button>
-            <Button
-              variant="outline"
-              size="md"
-              icon={
-                <ShoppingCart
-                  size={16}
-                  className={isShoppingListSaved ? "text-caramel" : "text-ink"}
-                />
-              }
-              onClick={() => setIsShoppingListSaved((prev) => !prev)}
-            >
-              {isShoppingListSaved
-                ? "Shopping List Saved"
-                : "Add to shopping list"}
-            </Button>
-          </div>
-        </div>
-
-        {/* Allergen Advisory Alert */}
-        <div className="mt-6">
-          <AllergenAlert
-            allergens={
-              recipe.dietary_flags
-                ? recipe.dietary_flags.filter(
-                    (f: string) =>
-                      ![
-                        "vegan",
-                        "vegetarian",
-                        "gluten_free",
-                        "dairy_free",
-                        "halal",
-                        "keto",
-                        "low_carb",
-                      ].includes(f),
-                  )
-                : []
+        {/* Action Buttons */}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            variant="primary"
+            aria-pressed={isSaved}
+            disabled={saving}
+            icon={
+              <Bookmark size={16} className={isSaved ? "fill-current" : ""} />
             }
-          />
+            onClick={toggleSave}
+          >
+            {isSaved ? "Saved" : "Save Recipe"}
+          </Button>
+          <Button
+            variant="outline"
+            aria-pressed={isInMealPlan}
+            icon={
+              <CalendarPlus
+                size={16}
+                className={isInMealPlan ? "text-caramel" : ""}
+              />
+            }
+            onClick={toggleMealPlan}
+          >
+            {isInMealPlan ? "Added to Meal Plan" : "Add to Meal Plan"}
+          </Button>
+          <Button
+            variant="outline"
+            aria-pressed={isShoppingListSaved}
+            icon={
+              <ShoppingCart
+                size={16}
+                className={isShoppingListSaved ? "text-caramel" : ""}
+              />
+            }
+            onClick={() => setIsShoppingListSaved((prev) => !prev)}
+          >
+            {isShoppingListSaved
+              ? "Shopping List Saved"
+              : "Add to shopping list"}
+          </Button>
         </div>
+        {saveError && (
+          <p role="alert" className="w-full text-sm text-red-600">
+            {saveError}
+          </p>
+        )}
+      </div>
 
-        {/* Main Content 2-Column Layout */}
-        <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
-          {/* Left Sidebar Column (4 cols) */}
-          <div className="lg:col-span-4 space-y-4">
-            {/* Customer Reviews / Rating Module */}
-            <RecipeRatingModule
-              recipeId={recipe.id}
-              avgRating={recipe.avg_rating || 4.7}
-              ratingCount={recipe.rating_count || 40}
-            />
+      {/* Allergen Advisory Alert */}
+      <AllergenAlert allergens={allergens} className="mt-6" />
 
-            {/* Profile Card */}
-            <div className="rounded-xl bg-white dark:bg-[#1d120a] border border-taupe/15 dark:border-stone-850 p-6 shadow-xs space-y-4 transition-colors duration-300">
-              <h2 className="font-serif text-lg font-semibold text-ink dark:text-white/70 dark:border-stone-850 pb-1">
-                Profile
-              </h2>
+      {/* Main Content 2-Column Layout */}
+      <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
+        {/* Left Sidebar Column (4 cols) */}
+        <div className="min-w-0 lg:col-span-4 space-y-4">
+          {/* Customer Reviews / Rating Module */}
+          <RecipeRatingModule
+            recipeId={recipe.id}
+            avgRating={recipe.avg_rating ?? 0}
+            ratingCount={recipe.rating_count ?? 0}
+          />
 
-              {recipe.dietary_flags && recipe.dietary_flags.length > 0 && (
+          {/* Profile Card */}
+          {(recipe.dietary_flags?.length > 0 ||
+            recipe.taste_tags?.length > 0) && (
+            <div className="card space-y-4">
+              <h2 className={sectionTitle}>Profile</h2>
+
+              {recipe.dietary_flags?.length > 0 && (
                 <div>
-                  <span className="block text-[11px] font-bold uppercase tracking-widest text-gray-400 mb-2">
-                    Dietary Flags
-                  </span>
+                  <span className={`${label} block mb-2`}>Dietary Flags</span>
                   <div className="flex flex-wrap gap-2">
                     {recipe.dietary_flags.map((flag: string) => (
                       <span
                         key={flag}
-                        className="rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-xs font-semibold px-3.5 py-1.5 inline-block capitalize"
+                        className="rounded-full bg-caramel/10 text-caramel text-xs font-semibold px-3.5 py-1.5 capitalize"
                       >
                         {flag.replace("_", " ")}
                       </span>
@@ -506,16 +556,14 @@ export function RecipeDetailPage() {
                 </div>
               )}
 
-              {recipe.taste_tags && recipe.taste_tags.length > 0 && (
+              {recipe.taste_tags?.length > 0 && (
                 <div>
-                  <span className="block text-[11px] font-bold uppercase tracking-widest text-gray-400 mb-2">
-                    Taste Tags
-                  </span>
+                  <span className={`${label} block mb-2`}>Taste Tags</span>
                   <div className="flex flex-wrap gap-2">
                     {recipe.taste_tags.map((tag: string) => (
                       <span
                         key={tag}
-                        className="rounded-full bg-gray-100 dark:bg-stone-900 text-gray-700 dark:text-gray-300 text-xs font-medium px-3.5 py-1.5 capitalize"
+                        className="rounded-full bg-surface text-muted text-xs font-medium px-3.5 py-1.5 capitalize"
                       >
                         {tag}
                       </span>
@@ -524,253 +572,222 @@ export function RecipeDetailPage() {
                 </div>
               )}
             </div>
+          )}
 
-            {/* Nutrition Card */}
-            <div className="rounded-xl bg-white dark:bg-[#1d120a] border border-taupe/15 dark:border-stone-850 p-6 shadow-xs space-y-4 font-sans transition-colors duration-300">
-              <div className="flex justify-between items-baseline pb-3">
-                <h2 className="font-serif text-lg font-semibold text-ink dark:text-white/70">
-                  Nutrition
-                </h2>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400">
-                  PER SERVING
-                </span>
-              </div>
-
-              <div className="flex items-baseline gap-1 py-1">
-                <span className="text-5xl font-extrabold tracking-tight text-caramel">
-                  {recipe.calories || 320}
-                </span>
-                <span className="text-sm font-semibold text-gray-500 dark:text-gray-400">
-                  kcal
-                </span>
-              </div>
-
-              <div className="grid grid-cols-4 gap-2">
-                <div className="bg-gray-50 dark:bg-[#120905] p-2 rounded-xl flex flex-col justify-between min-h-[56px] transition-colors duration-300">
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-gray-400">
-                    Protein
-                  </span>
-                  <span className="font-bold text-xs sm:text-sm text-ink dark:text-white/70 mt-1">
-                    {recipe.macros?.protein_g !== undefined
-                      ? `${recipe.macros.protein_g}g`
-                      : "18g"}
-                  </span>
-                </div>
-                <div className="bg-gray-50 dark:bg-[#120905] p-2 rounded-xl flex flex-col justify-between min-h-[56px] transition-colors duration-300">
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-gray-400">
-                    Fat
-                  </span>
-                  <span className="font-bold text-xs sm:text-sm text-ink dark:text-white/70 mt-1">
-                    {recipe.macros?.fat_g !== undefined
-                      ? `${recipe.macros.fat_g}g`
-                      : "12g"}
-                  </span>
-                </div>
-                <div className="bg-gray-50 dark:bg-[#120905] p-2 rounded-xl flex flex-col justify-between min-h-[56px] transition-colors duration-300">
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-gray-400">
-                    Carbs
-                  </span>
-                  <span className="font-bold text-xs sm:text-sm text-ink dark:text-white/70 mt-1">
-                    {recipe.macros?.carbs_g !== undefined
-                      ? `${recipe.macros.carbs_g}g`
-                      : "40g"}
-                  </span>
-                </div>
-                <div className="bg-gray-50 dark:bg-[#120905] p-2 rounded-xl flex flex-col justify-between min-h-[56px] transition-colors duration-300">
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-gray-400">
-                    Fibre
-                  </span>
-                  <span className="font-bold text-xs sm:text-sm text-ink dark:text-white/70 mt-1">
-                    {recipe.macros?.fibre_g !== undefined
-                      ? `${recipe.macros.fibre_g}g`
-                      : "3g"}
-                  </span>
-                </div>
-              </div>
+          {/* Nutrition Card */}
+          <div className="card space-y-4">
+            <div className="flex justify-between items-baseline">
+              <h2 className={sectionTitle}>Nutrition</h2>
+              <span className={label}>Per serving</span>
             </div>
 
-            {/* Ingredients Card */}
-            <div className="rounded-xl bg-white dark:bg-[#1d120a] border border-taupe/15 dark:border-stone-850 p-6 shadow-xs space-y-4 transition-colors duration-300">
-              <h2 className="font-serif text-lg font-semibold text-ink dark:text-white/70 pb-1">
-                Ingredients
-              </h2>
+            <div className="flex items-baseline gap-1">
+              <span className="text-5xl font-extrabold tracking-tight text-caramel">
+                {recipe.calories ?? "–"}
+              </span>
+              <span className="text-sm font-semibold text-muted">kcal</span>
+            </div>
 
-              <ul className="space-y-3 font-sans text-xs sm:text-sm">
-                {recipe.ingredients?.map((item: any, idx: number) => {
-                  const isChecked = checkedIngredients[idx] || false;
-                  const label =
-                    `${item.quantity || ""} ${item.unit || ""} ${item.name}`.trim();
-                  return (
-                    <li
-                      key={idx}
-                      className="flex items-start gap-3 cursor-pointer select-none"
-                    >
+            <dl className="grid grid-cols-4 gap-2">
+              {macros.map(([name, grams]) => (
+                <div key={name} className="rounded-xl bg-surface p-2">
+                  <dt className="text-[9px] font-bold uppercase tracking-wider text-subtle">
+                    {name}
+                  </dt>
+                  <dd className="mt-1 text-sm font-bold text-ink">
+                    {grams != null ? `${grams}g` : "–"}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          {/* Ingredients Card */}
+          <div className="card space-y-4">
+            <h2 className={sectionTitle}>Ingredients</h2>
+
+            {!recipe.ingredients?.length && (
+              <p className="text-sm text-muted">No ingredients listed yet.</p>
+            )}
+            <ul className="space-y-3 text-sm">
+              {recipe.ingredients?.map((item: any, idx: number) => {
+                const isChecked = checkedIngredients[idx] || false;
+                const text =
+                  `${item.quantity || ""} ${item.unit || ""} ${item.name}`.trim();
+                return (
+                  <li key={idx}>
+                    <label className="flex items-start gap-3 cursor-pointer select-none">
                       <input
                         type="checkbox"
                         checked={isChecked}
                         onChange={() => toggleIngredient(idx)}
-                        className="mt-0.5 h-4 w-4 rounded border-gray-300 dark:border-stone-800 accent-caramel cursor-pointer"
-                        id={`ingredient-${idx}`}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-caramel cursor-pointer"
                       />
-                      <label
-                        htmlFor={`ingredient-${idx}`}
-                        className={`cursor-pointer transition-colors ${
+                      <span
+                        className={
                           isChecked
-                            ? "line-through text-gray-400"
-                            : "text-gray-700 dark:text-gray-300 font-medium"
-                        }`}
+                            ? "line-through text-subtle"
+                            : "font-medium text-ink"
+                        }
                       >
-                        {label}
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-
-            {/* Follow creator Card */}
-            <div className="rounded-xl bg-white dark:bg-[#1d120a] border border-taupe/15 dark:border-stone-850 p-6 shadow-xs space-y-4 font-sans transition-colors duration-300">
-              <div>
-                <h2 className="font-serif text-lg font-bold text-ink dark:text-white/70">
-                  Follow creator
-                </h2>
-                {/* <p className="text-xs text-gray-600 mt-1 leading-relaxed">
-                  Fresh ideas, kitchen moments, and what Mpishi is cooking 👨‍🍳
-                </p> */}
-              </div>
-
-              <div className="space-y-3 pt-2">
-                <a
-                  href="https://x.com/leotunakula"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-4 group cursor-pointer"
-                >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black text-white font-bold text-base transition-transform group-hover:scale-105">
-                    X
-                  </div>
-                  <span className="text-sm font-semibold text-gray-700 dark:text-gray-300 group-hover:text-ink dark:group-hover:text-white/70 transition-colors">
-                    @leotunakula
-                  </span>
-                </a>
-
-                <a
-                  href="https://instagram.com/leotunakula.app"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-4 group cursor-pointer"
-                >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#78350f] text-[#fdba74] transition-transform group-hover:scale-105">
-                    <Camera size={18} className="text-[#fdba74]" />
-                  </div>
-                  <span className="text-sm font-semibold text-gray-700 dark:text-gray-300 group-hover:text-ink dark:group-hover:text-white/70 transition-colors">
-                    @leotunakula.app
-                  </span>
-                </a>
-              </div>
-            </div>
-
-            {/* Recipe Video Card */}
-            {recipe.video_url && (
-              <div className="rounded-xl bg-white dark:bg-[#1d120a] border border-taupe/15 dark:border-stone-850 shadow-xs space-y-4 transition-colors duration-300">
-                <h2 className="font-serif text-lg p-6 font-semibold text-ink dark:text-white/70 pb-1">
-                  Recipe Video
-                </h2>
-
-                <div className="relative aspect-video rounded-b-xl overflow-hidden shadow-sm">
-                  <iframe
-                    width="1905"
-                    height="756"
-                    src={recipe.video_url.replace("watch?v=", "embed/")}
-                    title={recipe.title}
-                    frameBorder="0"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                    referrerPolicy="strict-origin-when-cross-origin"
-                    allowFullScreen
-                    className="absolute inset-0 h-full w-full"
-                  />
-                </div>
-              </div>
-            )}
+                        {text}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
 
-          {/* Right Main Column: Cooking Steps (8 cols) */}
-          <div className="lg:col-span-8">
-            <div className="">
-              <div className="relative pl-12 space-y-12">
-                {/* Continuous Vertical Timeline Line */}
-                <div className="absolute left-5 top-4 bottom-8 w-0.5 bg-caramel/30" />
+          {/* Follow creator Card */}
+          <div className="card space-y-4">
+            <h2 className={sectionTitle}>Follow creator</h2>
+            <a
+              href="https://x.com/leotunakula"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-4 group rounded-full focus-visible:outline-2 focus-visible:outline-caramel"
+            >
+              <span
+                aria-hidden
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black text-white font-bold"
+              >
+                X
+              </span>
+              <span className="text-sm font-semibold text-muted group-hover:text-ink transition-colors">
+                @leotunakula
+              </span>
+            </a>
+            <a
+              href="https://instagram.com/leotunakula.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-4 group rounded-full focus-visible:outline-2 focus-visible:outline-caramel"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-caramel/10 text-caramel">
+                <Camera size={18} aria-hidden />
+              </span>
+              <span className="text-sm font-semibold text-muted group-hover:text-ink transition-colors">
+                @leotunakula.app
+              </span>
+            </a>
+          </div>
 
-                {recipe.steps?.map((step: any, idx: number) => {
-                  const stepNum = step.order || idx + 1;
-                  return (
-                    <div key={idx} className="relative">
-                      {/* Step Number Circle */}
-                      <div className="absolute -left-12 top-0 w-10 h-10 rounded-full border-2 border-caramel bg-white dark:bg-[#120905] text-caramel font-bold text-sm flex items-center justify-center shadow-xs z-10 font-sans transition-colors duration-300">
-                        {stepNum}
-                      </div>
-
-                      <div>
-                        <h3 className="font-sans font-bold text-base text-ink dark:text-white/70 mb-1">
-                          Step {stepNum}
-                        </h3>
-                        <p className="font-sans text-xs sm:text-sm text-gray-600 dark:text-gray-300 leading-relaxed w-full">
-                          {step.instruction}
-                        </p>
-
-                        {step.tips && step.tips.length > 0 && (
-                          <div className="mt-3 w-full rounded-lg border border-caramel/20 dark:border-caramel/10 bg-caramel/5 dark:bg-caramel/10 px-4 py-3">
-                            <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-caramel">
-                              <Lightbulb size={13} />
-                              {step.tips.length === 1 ? "Tip" : "Tips"}
-                            </p>
-                            {step.tips.length === 1 ? (
-                              <p className="font-sans text-xs sm:text-sm leading-relaxed text-gray-700 dark:text-gray-300">
-                                {step.tips[0]}
-                              </p>
-                            ) : (
-                              <ul className="list-disc space-y-1.5 pl-4 font-sans text-xs sm:text-sm leading-relaxed text-gray-700 dark:text-gray-300">
-                                {step.tips.map(
-                                  (tip: string, tipIndex: number) => (
-                                    <li key={tipIndex}>{tip}</li>
-                                  ),
-                                )}
-                              </ul>
-                            )}
-                          </div>
-                        )}
-
-                        {step.images && step.images.length > 0 && (
-                          <StepImageCarousel
-                            images={step.images}
-                            stepTitle={`Step ${stepNum}`}
-                          />
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+          {/* Recipe Video Card */}
+          {recipe.video_url && (
+            <div className="card space-y-4">
+              <h2 className={sectionTitle}>Recipe Video</h2>
+              <div className="relative aspect-video rounded-xl overflow-hidden">
+                <iframe
+                  src={
+                    recipe.video_embed_url ||
+                    recipe.video_url.replace("watch?v=", "embed/")
+                  }
+                  title={recipe.title}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  allowFullScreen
+                  className="absolute inset-0 h-full w-full border-0"
+                />
               </div>
             </div>
-
-            {/* Comments Section right below recipe steps */}
-            <RecipeComments />
-          </div>
+          )}
         </div>
 
-        {/* You Might Also Like Section */}
-        <section className="mt-16 border-t border-gray-200/20 pt-8">
-          <h2 className="font-serif text-lg sm:text-xl text-ink font-semibold mb-8">
-            More recipes from {recipe.author?.full_name || "Caramel Kitchen"}
-          </h2>
+        {/* Right Main Column: Cooking Steps (8 cols) */}
+        <div className="min-w-0 lg:col-span-8">
+          <h2 className="sr-only">Method</h2>
+          {!recipe.steps?.length && (
+            <p className="text-sm text-muted">No cooking steps listed yet.</p>
+          )}
+          <ol className="space-y-12">
+            {recipe.steps?.map((step: any, idx: number) => {
+              const stepNum = step.order || idx + 1;
+              return (
+                <li key={idx} className="relative pl-14">
+                  {/* Timeline segment to the next step */}
+                  {idx < recipe.steps.length - 1 && (
+                    <span
+                      aria-hidden
+                      className="absolute left-5 top-10 -bottom-12 w-px bg-caramel/30"
+                    />
+                  )}
+                  <span
+                    aria-hidden
+                    className="absolute left-0 top-0 w-10 h-10 rounded-full bg-caramel/10 text-caramel font-bold text-sm flex items-center justify-center"
+                  >
+                    {stepNum}
+                  </span>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8">
-            {relatedRecipes.map((r) => (
-              <RecipeCard key={r.id} recipe={r} />
+                  <h3 className="font-bold text-base text-ink mb-1">
+                    Step {stepNum}
+                  </h3>
+                  <p className="text-sm text-muted leading-relaxed">
+                    {step.instruction}
+                  </p>
+
+                  {step.tips?.length > 0 && (
+                    <div className="mt-3 rounded-xl bg-caramel/10 px-4 py-3">
+                      <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-caramel">
+                        <Lightbulb size={13} aria-hidden />
+                        {step.tips.length === 1 ? "Tip" : "Tips"}
+                      </p>
+                      {step.tips.length === 1 ? (
+                        <p className="text-sm leading-relaxed text-ink">
+                          {step.tips[0]}
+                        </p>
+                      ) : (
+                        <ul className="list-disc space-y-1.5 pl-4 text-sm leading-relaxed text-ink">
+                          {step.tips.map((tip: string, tipIndex: number) => (
+                            <li key={tipIndex}>{tip}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+
+                  {step.images?.length > 0 && (
+                    <StepImageCarousel
+                      images={step.images}
+                      stepTitle={`Step ${stepNum}`}
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+
+          {/* Comments Section right below recipe steps */}
+          <RecipeComments />
+        </div>
+      </div>
+
+      {/* You Might Also Like Section */}
+      <section className="reveal mt-20">
+        <h2 className="font-display text-2xl font-bold text-ink mb-8">
+          More recipes to try
+        </h2>
+        {related === null ? (
+          <p role="status" className="text-sm text-muted">
+            Loading recipes…
+          </p>
+        ) : related === "error" ? (
+          <p className="text-sm text-muted">
+            More recipes are unavailable right now.
+          </p>
+        ) : related.length === 0 ? (
+          <p className="text-sm text-muted">No other recipes yet.</p>
+        ) : (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-8">
+            {related.map((r) => (
+              <RecipeCard
+                key={r.id}
+                recipe={{ ...r, avg_rating: r.avg_rating ?? 0 }}
+              />
             ))}
           </div>
-        </section>
-      </main>
+        )}
+      </section>
     </div>
   );
 }

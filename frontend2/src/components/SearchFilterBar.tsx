@@ -12,6 +12,14 @@ import { useEffect, useState } from "react";
 import { Button } from "./ui";
 import { EMPTY_FILTERS, type RecipeFilters } from "../features/browse/types";
 
+const TABS = [
+  { id: "recipes", label: "Recipes", Icon: CookingPot },
+  { id: "categories", label: "Categories", Icon: Scroll },
+  { id: "trending", label: "Trending", Icon: Flame },
+  { id: "new", label: "New", Icon: ClockPlus },
+  { id: "for_you", label: "For you", Icon: UserStar },
+] as const;
+
 interface SearchFilterBarProps {
   query: string;
   onQueryChange: (q: string) => void;
@@ -52,7 +60,7 @@ export function SearchFilterBar({
   if (filters.category) {
     activeChips.push({
       key: "category",
-      label: `Category: ${filters.category}`,
+      label: `Category: ${filters.category.replaceAll("_", " ")}`,
       onClear: () => onFiltersChange({ ...filters, category: "" }),
     });
   }
@@ -68,7 +76,7 @@ export function SearchFilterBar({
   filters.cuisine.forEach((c) => {
     activeChips.push({
       key: `cuisine-${c}`,
-      label: c,
+      label: c.replaceAll("_", " "),
       onClear: () =>
         onFiltersChange({
           ...filters,
@@ -105,105 +113,31 @@ export function SearchFilterBar({
     });
   }
 
-  // const activeFilterCount = activeChips.length;
-
   return (
-    <div id="browse-filter-bar" className="mt-6 mb-6 px-8 lg:px-24 font-sans">
-      <div className="flex gap-3 items-center justify-start flex-wrap">
-        <Button
-          variant={activeTab === "recipes" ? "outline" : "ghost"}
-          size="md"
-          icon={<CookingPot size={16} />}
-          className={
-            activeTab === "recipes"
-              ? "bg-gray-100! dark:bg-[#1d120a]! border-transparent! hover:bg-gray-200! dark:hover:bg-[#251810]! text-ink dark:text-caramel!"
-              : "text-gray-400 hover:text-ink dark:hover:text-parchment"
-          }
-          onClick={() => onActiveTabChange("recipes")}
-        >
-          Recipes
-        </Button>
-
-        <Button
-          variant={activeTab === "categories" ? "outline" : "ghost"}
-          size="md"
-          icon={<Scroll size={16} />}
-          className={
-            activeTab === "categories"
-              ? "bg-gray-100! dark:bg-[#1d120a]! border-transparent! hover:bg-gray-200! dark:hover:bg-[#251810]! text-ink dark:text-caramel!"
-              : "text-gray-400 hover:text-ink dark:hover:text-parchment"
-          }
-          onClick={() => onActiveTabChange("categories")}
-        >
-          Categories
-        </Button>
-
-        <Button
-          variant={activeTab === "trending" ? "outline" : "ghost"}
-          size="md"
-          icon={<Flame size={16} />}
-          className={
-            activeTab === "trending"
-              ? "bg-gray-100! dark:bg-[#1d120a]! border-transparent! hover:bg-gray-200! dark:hover:bg-[#251810]! text-ink dark:text-caramel!"
-              : "text-gray-400 hover:text-ink dark:hover:text-parchment"
-          }
-          onClick={() => onActiveTabChange("trending")}
-        >
-          Trending
-        </Button>
-
-        <Button
-          variant={activeTab === "new" ? "outline" : "ghost"}
-          size="md"
-          icon={<ClockPlus size={16} />}
-          className={
-            activeTab === "new"
-              ? "bg-gray-100! dark:bg-[#1d120a]! border-transparent! hover:bg-gray-200! dark:hover:bg-[#251810]! text-ink dark:text-caramel!"
-              : "text-gray-400 hover:text-ink dark:hover:text-parchment"
-          }
-          onClick={() => onActiveTabChange("new")}
-        >
-          New
-        </Button>
-
-        <Button
-          variant={activeTab === "for_you" ? "outline" : "ghost"}
-          size="md"
-          icon={<UserStar size={16} />}
-          className={
-            activeTab === "for_you"
-              ? "bg-gray-100! dark:bg-[#1d120a]! border-transparent! hover:bg-gray-200! dark:hover:bg-[#251810]! text-ink dark:text-caramel!"
-              : "text-gray-400 hover:text-ink dark:hover:text-parchment"
-          }
-          onClick={() => onActiveTabChange("for_you")}
-        >
-          For you
-        </Button>
-
-        {/* <Button
-          variant="ghost"
-          size="md"
-          icon={<ChefHat size={16} />}
-          className="text-gray-400 hover:text-ink opacity-60 cursor-not-allowed"
-          disabled
-        >
-          Chefs
-        </Button>
-
-        <Button
-          variant="ghost"
-          size="md"
-          icon={<ChefHat size={16} />}
-          className="text-gray-400 hover:text-ink opacity-60 cursor-not-allowed"
-          disabled
-        >
-          Meal plans
-        </Button> */}
+    <div id="browse-filter-bar" className="mb-8 font-sans">
+      <div className="flex flex-wrap items-center gap-2">
+        {TABS.map(({ id, label, Icon }) => (
+          <Button
+            key={id}
+            variant="ghost"
+            icon={<Icon size={16} />}
+            aria-pressed={activeTab === id}
+            className={
+              activeTab === id ? "bg-caramel/10! text-caramel!" : undefined
+            }
+            onClick={() => onActiveTabChange(id)}
+          >
+            {label}
+          </Button>
+        ))}
       </div>
 
       <form
-        onSubmit={(e) => e.preventDefault()}
-        className="border-2 border-white dark:border-[#120905] flex gap-2 items-center justify-between mt-4 w-full py-2 px-2 hover:bg-white dark:hover:bg-[#1d120a] hover:border-2 hover:border-butter/30 dark:hover:border-butter/30 focus-within:border-2 focus-within:border-butter/30 focus-within:bg-white dark:focus-within:bg-[#1d120a] bg-gray-100/50 dark:bg-[#1d120a]/40 rounded-full transition-all duration-300"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onQueryChange(draft);
+        }}
+        className="mt-4 flex w-full items-center gap-2 rounded-full border border-line bg-canvas p-2 shadow-xs transition-colors focus-within:border-caramel motion-reduce:transition-none"
       >
         <input
           value={draft}
@@ -211,35 +145,35 @@ export function SearchFilterBar({
           placeholder="What recipe are you looking for?"
           type="search"
           aria-label="Search recipes"
-          className="flex-1 focus:outline-none ml-6 h-full bg-transparent text-sm text-ink dark:text-caramel placeholder:text-gray-400"
+          className="h-full min-w-0 flex-1 bg-transparent pl-4 text-sm text-ink placeholder:text-subtle focus:outline-none"
         />
 
         <Button
           type="submit"
           variant="primary"
           size="sm"
-          className="p-3! 1rounded-full!"
+          className="p-3!"
           aria-label="Search"
         >
           <Search size={18} />
         </Button>
       </form>
 
-      <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pl-6 flex-wrap">
-        <div className="flex gap-3 items-center justify-start flex-wrap">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-2">
           {activeChips.length > 0 ? (
             <>
               {activeChips.map((chip) => (
                 <div
                   key={chip.key}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-gray-300 dark:border-stone-800 bg-white dark:bg-[#1d120a] px-3 py-1 text-xs text-gray-600 dark:text-gray-300 shadow-2xs hover:bg-gray-50 dark:hover:bg-[#120905] transition-colors font-sans select-none"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-canvas py-1 pl-3 pr-1.5 text-xs text-muted"
                 >
                   <span className="capitalize">{chip.label}</span>
                   <button
                     type="button"
                     onClick={chip.onClear}
                     aria-label={`Remove ${chip.label} filter`}
-                    className="cursor-pointer rounded-full p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors focus:outline-none"
+                    className="cursor-pointer rounded-full p-1 text-subtle transition-colors hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-caramel"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -251,34 +185,25 @@ export function SearchFilterBar({
                   setDraft("");
                   onFiltersChange({ ...EMPTY_FILTERS, q: "" });
                 }}
-                className="text-xs text-caramel hover:text-mahogany font-semibold cursor-pointer underline underline-offset-2 ml-1"
+                className="ml-1 cursor-pointer text-xs font-semibold text-caramel underline underline-offset-2 hover:text-mahogany"
               >
                 Clear all
               </button>
             </>
           ) : (
-            <span className="text-sm text-gray-400 font-sans">
-              No active filters
-            </span>
+            <span className="text-sm text-subtle">No active filters</span>
           )}
         </div>
 
-        <div className="flex gap-6 items-center self-end sm:self-auto">
-          <Button
-            variant="dark"
-            size="sm"
-            icon={<SlidersHorizontal size={18} />}
-            onClick={onOpenFilters}
-            className="relative "
-          >
-            Filters
-            {/* {activeFilterCount > 0 && (
-              <span className="ml-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-caramel text-xs font-medium text-white">
-                {activeFilterCount}
-              </span>
-            )} */}
-          </Button>
-        </div>
+        <Button
+          variant="dark"
+          size="sm"
+          icon={<SlidersHorizontal size={18} />}
+          onClick={onOpenFilters}
+          className="ml-auto"
+        >
+          Filters
+        </Button>
       </div>
     </div>
   );

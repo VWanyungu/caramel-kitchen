@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Dropdown, DurationPicker } from "./ui";
 import {
   EMPTY_FILTERS,
@@ -41,6 +41,13 @@ interface FiltersModalProps {
   onApply: (filters: RecipeFilters) => void;
 }
 
+// Button's selected chip is hardcoded black, which vanishes in dark mode.
+const chipClass = (selected: boolean) =>
+  `capitalize ${selected ? "border-ink! bg-ink! text-canvas!" : ""}`;
+
+const LEGEND =
+  "mb-2 block text-xs font-semibold uppercase tracking-wider text-muted";
+
 function toggleValue(list: string[], value: string): string[] {
   return list.includes(value)
     ? list.filter((v) => v !== value)
@@ -63,47 +70,41 @@ export function FiltersModal({
     set();
   }, [open, filters]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  if (!open) return null;
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (open && !dialog?.open) dialog?.showModal();
+    if (!open) dialog?.close();
+  }, [open]);
 
   const categoryOptions = [
     { label: "Any category", value: "" },
-    ...categories.map((c) => ({ label: c, value: c })),
+    ...categories.map((c) => ({ label: c.replaceAll("_", " "), value: c })),
   ];
 
   return (
-    <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/40 backdrop-blur-xs p-0 sm:items-center sm:p-6">
-      <button
-        type="button"
-        aria-label="Close filters"
-        onClick={onClose}
-        className="absolute inset-0 cursor-default"
-      />
-
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Filter recipes"
-        className="relative z-10 max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-6 shadow-2xl border border-gray-100 sm:rounded-2xl"
-      >
-        <div className="mb-6 flex items-center justify-between border-b border-gray-100 pb-4">
-          <h2 className="font-serif text-xl text-ink font-semibold">
-            Filter Recipes
+    <dialog
+      ref={dialogRef}
+      onClose={onClose}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      aria-labelledby="filters-title"
+      className="m-auto mb-0 max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-line bg-canvas text-ink shadow-xl backdrop:bg-espresso/60 sm:mb-auto sm:rounded-3xl"
+    >
+      <div className="p-6">
+        <div className="mb-6 flex items-center justify-between">
+          <h2
+            id="filters-title"
+            className="font-display text-2xl font-bold text-ink"
+          >
+            Filter recipes
           </h2>
           <Button
             variant="ghost"
             size="sm"
             onClick={onClose}
             aria-label="Close"
-            className="p-2! rounded-full text-gray-400 hover:text-ink hover:bg-gray-100"
+            className="p-2!"
           >
             <X className="h-5 w-5" />
           </Button>
@@ -121,10 +122,8 @@ export function FiltersModal({
             />
           </div>
 
-          <div>
-            <span className="mb-2 block text-xs font-semibold uppercase tracking-wider text-gray-500">
-              Difficulty
-            </span>
+          <fieldset>
+            <legend className={LEGEND}>Difficulty</legend>
             <div className="flex gap-2">
               {DIFFICULTIES.map((level) => {
                 const isSelected = draft.difficulty === level;
@@ -134,25 +133,24 @@ export function FiltersModal({
                     variant="chip"
                     size="sm"
                     isActive={isSelected}
+                    aria-pressed={isSelected}
+                    className={chipClass(isSelected)}
                     onClick={() =>
                       setDraft((d) => ({
                         ...d,
                         difficulty: isSelected ? "" : level,
                       }))
                     }
-                    className="capitalize"
                   >
                     {level}
                   </Button>
                 );
               })}
             </div>
-          </div>
+          </fieldset>
 
-          <div>
-            <span className="mb-2 block text-xs font-semibold uppercase tracking-wider text-gray-500">
-              Cuisine
-            </span>
+          <fieldset>
+            <legend className={LEGEND}>Cuisine</legend>
             <div className="flex flex-wrap gap-2">
               {CUISINES.map((cuisine) => {
                 const isSelected = draft.cuisine.includes(cuisine);
@@ -162,6 +160,8 @@ export function FiltersModal({
                     variant="chip"
                     size="sm"
                     isActive={isSelected}
+                    aria-pressed={isSelected}
+                    className={chipClass(isSelected)}
                     onClick={() =>
                       setDraft((d) => ({
                         ...d,
@@ -174,12 +174,10 @@ export function FiltersModal({
                 );
               })}
             </div>
-          </div>
+          </fieldset>
 
-          <div>
-            <span className="mb-2 block text-xs font-semibold uppercase tracking-wider text-gray-500">
-              Dietary
-            </span>
+          <fieldset>
+            <legend className={LEGEND}>Dietary</legend>
             <div className="flex flex-wrap gap-2">
               {DIETARY_FLAGS.map((flag) => {
                 const isSelected = draft.dietary.includes(flag);
@@ -189,20 +187,21 @@ export function FiltersModal({
                     variant="chip"
                     size="sm"
                     isActive={isSelected}
+                    aria-pressed={isSelected}
+                    className={chipClass(isSelected)}
                     onClick={() =>
                       setDraft((d) => ({
                         ...d,
                         dietary: toggleValue(d.dietary, flag),
                       }))
                     }
-                    className="capitalize"
                   >
                     {flag.replace("_", " ")}
                   </Button>
                 );
               })}
             </div>
-          </div>
+          </fieldset>
 
           <div>
             <DurationPicker
@@ -215,7 +214,7 @@ export function FiltersModal({
           </div>
         </div>
 
-        <div className="mt-8 flex gap-3 border-t border-gray-100 pt-4">
+        <div className="mt-8 flex gap-3">
           <Button
             variant="outline"
             fullWidth
@@ -235,6 +234,6 @@ export function FiltersModal({
           </Button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

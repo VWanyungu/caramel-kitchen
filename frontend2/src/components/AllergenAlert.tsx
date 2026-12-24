@@ -27,20 +27,14 @@ export function AllergenAlert({
 
   return (
     <div
-      className={`flex items-start gap-3.5 rounded-2xl border border-sky-100 dark:border-sky-900/40 bg-[#f4faff] dark:bg-[#0c1929]/70 px-5 py-4 text-left shadow-2xs font-sans transition-all duration-300 ${className}`}
+      className={`flex items-start gap-3.5 rounded-2xl bg-surface px-5 py-4 text-left font-sans ${className}`}
     >
-      {/* Blue circled Info icon */}
-      <div className="flex h-6 w-6 shrink-0 items-center justify-center text-sky-500 mt-0.5">
-        <Info className="h-5 w-5 stroke-[2.2]" />
-      </div>
-
+      <Info aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-caramel" />
       <div className="space-y-0.5">
-        <h4 className="text-sm font-semibold tracking-tight text-ink dark:text-white">
+        <h2 className="text-sm font-semibold tracking-tight text-ink">
           {computedTitle}
-        </h4>
-        <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
-          {computedMessage}
-        </p>
+        </h2>
+        <p className="text-sm text-muted leading-relaxed">{computedMessage}</p>
       </div>
     </div>
   );
