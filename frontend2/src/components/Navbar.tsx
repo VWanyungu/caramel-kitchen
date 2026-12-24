@@ -144,14 +144,14 @@ export function Navbar() {
   return (
     <>
       <header className="dark:border-taupe/10 bg-white dark:bg-[#120905] sticky top-0 z-30 transition-colors duration-300 border-b border-taupe/10 dark:border-stone-800/60">
-        <nav className="mx-auto flex items-center justify-between px-4 sm:px-8 lg:px-16 py-3.5 lg:py-4 gap-3 lg:gap-4">
+        <nav className="mx-auto flex items-center justify-between px-4 sm:px-8 xl:px-16 py-3.5 xl:py-4 gap-3 xl:gap-4">
           {/* Left Side: Hamburger (Mobile) + Logo + Desktop Search */}
-          <div className="flex-1 flex justify-start items-center gap-3 lg:gap-4 min-w-0">
+          <div className="flex-1 flex justify-start items-center gap-3 xl:gap-4 min-w-0">
             {/* Hamburger Button (Small Screens) */}
             <button
               type="button"
               onClick={toggleMobileMenu}
-              className="lg:hidden p-2 -ml-1 text-ink dark:text-parchment hover:bg-gray-100 dark:hover:bg-stone-800/80 rounded-xl transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-caramel/50 shrink-0"
+              className="xl:hidden p-2 -ml-1 text-ink dark:text-parchment hover:bg-gray-100 dark:hover:bg-stone-800/80 rounded-xl transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-caramel/50 shrink-0"
               aria-label="Toggle navigation menu"
               aria-expanded={isMobileMenuOpen}
               aria-controls="mobile-navigation-drawer"
@@ -171,7 +171,7 @@ export function Navbar() {
             {showNavbarSearch && (
               <form
                 onSubmit={handleSearchSubmit}
-                className="hidden lg:flex items-center bg-gray-50 dark:bg-stone-900 border border-taupe/15 dark:border-stone-800 rounded-full pl-6 pr-1 py-1 w-80 xl:w-96 gap-1 transition-all duration-200 focus-within:bg-white dark:focus-within:bg-stone-900 focus-within:border-caramel/30"
+                className="hidden 2xl:flex items-center bg-gray-50 dark:bg-stone-900 border border-taupe/15 dark:border-stone-800 rounded-full pl-6 pr-1 py-1 w-80 xl:w-96 gap-1 transition-all duration-200 focus-within:bg-white dark:focus-within:bg-stone-900 focus-within:border-caramel/30"
               >
                 <input
                   type="text"
@@ -210,7 +210,7 @@ export function Navbar() {
           </div>
 
           {/* Center Nav Options (Large Screens Only) */}
-          <div className="hidden lg:flex items-center gap-1 bg-gray-100/80 dark:bg-[#1d120a] p-1 rounded-full border border-taupe/15 dark:border-stone-800 shadow-xs transition-colors duration-300">
+          <div className="hidden xl:flex items-center gap-1 bg-gray-100/80 dark:bg-[#1d120a] p-1 rounded-full border border-taupe/15 dark:border-stone-800 shadow-xs transition-colors duration-300">
             <Link
               to="/"
               className={`flex items-center gap-2 px-3.5 xl:px-4 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all duration-200 ${isHomeActive
@@ -219,7 +219,7 @@ export function Navbar() {
                 }`}
             >
               <ChefHat size={15} />
-              <span>Home</span>
+              <span className="sr-only 2xl:not-sr-only whitespace-nowrap">Home</span>
             </Link>
 
             <Link
@@ -230,7 +230,7 @@ export function Navbar() {
                 }`}
             >
               <Compass size={15} />
-              <span>Recipes</span>
+              <span className="sr-only 2xl:not-sr-only whitespace-nowrap">Recipes</span>
             </Link>
 
             <Link
@@ -251,7 +251,7 @@ export function Navbar() {
                 }`}
             >
               <Utensils size={15} />
-              <span>Meal Plans</span>
+              <span className="sr-only 2xl:not-sr-only whitespace-nowrap">Meal Plans</span>
               <Diamond
                 size={8}
                 className="absolute top-0.5 right-1.5 text-amber-500 fill-amber-500"
@@ -276,7 +276,7 @@ export function Navbar() {
                 }`}
             >
               <BookOpen size={15} />
-              <span>Collections</span>
+              <span className="sr-only 2xl:not-sr-only whitespace-nowrap">Collections</span>
               <Diamond
                 size={8}
                 className="absolute top-0.5 right-1.5 text-amber-500 fill-amber-500"
@@ -291,7 +291,7 @@ export function Navbar() {
                 }`}
             >
               <Book size={15} />
-              <span>Learn with Sofia</span>
+              <span className="sr-only 2xl:not-sr-only whitespace-nowrap">Learn with Sofia</span>
             </Link>
 
             <Link
@@ -312,7 +312,7 @@ export function Navbar() {
                 }`}
             >
               <Sparkles size={15} />
-              <span>Smart Kitchen</span>
+              <span className="sr-only 2xl:not-sr-only whitespace-nowrap">Smart Kitchen</span>
               <Diamond
                 size={8}
                 className="absolute top-0.5 right-1.5 text-amber-500 fill-amber-500"
@@ -327,7 +327,7 @@ export function Navbar() {
                 }`}
             >
               <Layers size={15} />
-              <span>Courses</span>
+              <span className="sr-only 2xl:not-sr-only whitespace-nowrap">Courses</span>
             </Link>
 
             <div className="h-4 w-px bg-gray-300 dark:bg-stone-800 mx-1" />
@@ -344,7 +344,7 @@ export function Navbar() {
           {/* Right Side Actions (Desktop + Mobile Quick Actions) */}
           <div className="flex justify-end items-center gap-2 sm:gap-3 font-sans text-sm shrink-0">
             {/* Desktop Actions */}
-            <div className="hidden lg:flex items-center gap-3">
+            <div className="hidden xl:flex items-center gap-3">
               {/* Upgrade to Premium CTA */}
               <Link to="/premium">
                 <button className="gap-1 bg-amber-500 text-white font-semibold text-xs px-4 py-2.5 rounded-full flex items-center cursor-pointer shadow-xs transition-all duration-150 border border-amber-400/20">
@@ -422,7 +422,7 @@ export function Navbar() {
             </div>
 
             {/* Mobile-Only Quick Bar (Theme toggle & Profile/Login shortcut) */}
-            <div className="flex lg:hidden items-center gap-1.5 sm:gap-2">
+            <div className="flex xl:hidden items-center gap-1.5 sm:gap-2">
               <button
                 onClick={toggleTheme}
                 className="p-2 rounded-xl text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-stone-800/80 transition-colors cursor-pointer"
@@ -467,7 +467,7 @@ export function Navbar() {
       {/* Mobile Slide-in Menu Drawer (Sliding in from the Left) */}
       {/* Backdrop */}
       <div
-        className={`fixed inset-0 bg-black/60 backdrop-blur-xs z-40 transition-opacity duration-300 lg:hidden ${isMobileMenuOpen
+        className={`fixed inset-0 bg-black/60 backdrop-blur-xs z-40 transition-opacity duration-300 xl:hidden ${isMobileMenuOpen
           ? "opacity-100 pointer-events-auto"
           : "opacity-0 pointer-events-none"
           }`}
@@ -481,7 +481,7 @@ export function Navbar() {
         aria-label="Mobile Navigation"
         aria-modal="true"
         role="dialog"
-        className={`fixed inset-y-0 left-0 w-80 max-w-[85vw] z-50 bg-white dark:bg-[#150a06] border-r border-taupe/15 dark:border-stone-800 shadow-2xl flex flex-col justify-between overflow-y-auto transition-transform duration-300 ease-in-out lg:hidden ${isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"
+        className={`fixed inset-y-0 left-0 w-80 max-w-[85vw] z-50 bg-white dark:bg-[#150a06] border-r border-taupe/15 dark:border-stone-800 shadow-2xl flex flex-col justify-between overflow-y-auto transition-transform duration-300 ease-in-out xl:hidden ${isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"
           }`}
       >
         <div className="flex flex-col p-5 gap-6">
