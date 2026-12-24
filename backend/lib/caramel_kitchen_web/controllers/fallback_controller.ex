@@ -100,7 +100,7 @@ defmodule CaramelKitchenWeb.ShoppingController do
   end
 
   def show(conn, %{"id" => id}) do
-    with {:ok, list} <- Shopping.get_list(id) do
+    with {:ok, list} <- Shopping.get_list(id, conn.assigns.current_user.id) do
       json(conn, %{data: render_list_full(list)})
     end
   end
@@ -128,7 +128,7 @@ defmodule CaramelKitchenWeb.ShoppingController do
   end
 
   def delete(conn, %{"id" => id}) do
-    with {:ok, list} <- Shopping.get_list(id) do
+    with {:ok, list} <- Shopping.get_list(id, conn.assigns.current_user.id) do
       CaramelKitchen.Repo.delete(list)
       send_resp(conn, :no_content, "")
     end

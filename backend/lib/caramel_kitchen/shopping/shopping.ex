@@ -20,7 +20,7 @@ defmodule CaramelKitchen.Shopping do
   # ── Auto-generate from meal plan ──────────────────────────────
 
   def auto_generate_from_plan(meal_plan_id, user_id, opts \\ []) do
-    meal_plan = MealPlans.get_plan!(meal_plan_id)
+    meal_plan = MealPlans.get_plan!(meal_plan_id, user_id)
     servings_mul = Keyword.get(opts, :servings_multiplier, 1.0)
 
     recipe_ids =
@@ -52,6 +52,10 @@ defmodule CaramelKitchen.Shopping do
 
   def get_list(id), do: Repo.fetch(from l in ShoppingList, where: l.id == ^id)
 
+  def get_list(id, user_id) do
+    Repo.fetch(from l in ShoppingList, where: l.id == ^id and l.user_id == ^user_id)
+  end
+
   def get_list_by_token(token) do
     Repo.fetch(from l in ShoppingList, where: l.share_token == ^token)
   end
@@ -68,9 +72,10 @@ defmodule CaramelKitchen.Shopping do
   def create_list(user_id, attrs) do
     %ShoppingList{}
     |> Ecto.Changeset.cast(
-      Map.put(attrs, :user_id, user_id),
-      [:user_id, :name, :items, :meal_plan_id]
+      attrs,
+      [:name, :items, :meal_plan_id]
     )
+    |> Ecto.Changeset.put_change(:user_id, user_id)
     |> Ecto.Changeset.validate_required([:user_id, :items])
     |> Ecto.Changeset.put_change(:share_token, generate_share_token())
     |> Repo.insert()

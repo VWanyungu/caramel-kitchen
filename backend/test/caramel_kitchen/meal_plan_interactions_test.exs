@@ -22,7 +22,7 @@ defmodule CaramelKitchen.MealPlanInteractionsTest do
       assert result.save_count == 1
       assert result.saved_at != nil
 
-      updated = MealPlans.get_plan!(plan.id)
+      updated = MealPlans.get_plan!(plan.id, plan.user_id)
       assert updated.save_count == 1
     end
 
@@ -38,7 +38,7 @@ defmodule CaramelKitchen.MealPlanInteractionsTest do
       assert res2.status == "already_saved"
       assert res2.save_count == 1
 
-      updated = MealPlans.get_plan!(plan.id)
+      updated = MealPlans.get_plan!(plan.id, plan.user_id)
       assert updated.save_count == 1
     end
 
@@ -47,14 +47,14 @@ defmodule CaramelKitchen.MealPlanInteractionsTest do
       plan = insert(:meal_plan, save_count: 0)
 
       {:ok, _} = MealPlans.save_meal_plan(user, plan.id)
-      assert MealPlans.get_plan!(plan.id).save_count == 1
+      assert MealPlans.get_plan!(plan.id, plan.user_id).save_count == 1
 
       assert {:ok, unsaved} = MealPlans.unsave_meal_plan(user, plan.id)
       assert unsaved.status == "unsaved"
       assert unsaved.is_saved == false
       assert unsaved.save_count == 0
 
-      updated = MealPlans.get_plan!(plan.id)
+      updated = MealPlans.get_plan!(plan.id, plan.user_id)
       assert updated.save_count == 0
     end
 

@@ -180,3 +180,19 @@ if config_env() == :test do
 
   config :logger, level: :warning
 end
+
+# Outgoing mail for releases. Without SMTP_HOST no adapter is set and emails fail.
+if config_env() == :prod and System.get_env("SMTP_HOST") do
+  config :caramel_kitchen, CaramelKitchen.Mailer,
+    adapter: Swoosh.Adapters.SMTP,
+    relay: System.get_env("SMTP_HOST"),
+    port: String.to_integer(System.get_env("SMTP_PORT", "587")),
+    tls: :if_available
+
+  # The SMTP adapter rejects a nil username, so set credentials only when given.
+  if username = System.get_env("SMTP_USERNAME") do
+    config :caramel_kitchen, CaramelKitchen.Mailer,
+      username: username,
+      password: System.fetch_env!("SMTP_PASSWORD")
+  end
+end

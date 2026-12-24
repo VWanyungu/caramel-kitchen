@@ -107,8 +107,6 @@ defmodule CaramelKitchenWeb.ProfileController do
     reason = params["reason"]
 
     with {:ok, _} <- Accounts.deactivate_user(user, reason) do
-      # Revoke all tokens
-      CaramelKitchen.Auth.Guardian.revoke(conn.assigns.jwt_claims)
       send_resp(conn, :no_content, "")
     end
   end
@@ -125,6 +123,8 @@ defmodule CaramelKitchenWeb.CourseController do
 
   defmodule EventMenu do
     use Ecto.Schema
+    @derive {Jason.Encoder,
+             only: [:id, :user_id, :name, :courses, :notes, :event_date, :guest_count, :inserted_at, :updated_at]}
     @primary_key {:id, :binary_id, autogenerate: true}
     @foreign_key_type :binary_id
     schema "event_menus" do
@@ -169,13 +169,13 @@ defmodule CaramelKitchenWeb.CourseController do
   end
 
   def show(conn, %{"id" => id}) do
-    with {:ok, menu} <- Repo.fetch(from m in EventMenu, where: m.id == ^id) do
+    with {:ok, menu} <- fetch_own(conn, id) do
       json(conn, %{data: menu})
     end
   end
 
   def update(conn, %{"id" => id} = params) do
-    with {:ok, menu} <- Repo.fetch(from m in EventMenu, where: m.id == ^id) do
+    with {:ok, menu} <- fetch_own(conn, id) do
       cs = Ecto.Changeset.cast(menu, params, [:name, :courses, :notes, :event_date, :guest_count])
 
       with {:ok, updated} <- Repo.update(cs) do
@@ -185,9 +185,15 @@ defmodule CaramelKitchenWeb.CourseController do
   end
 
   def delete(conn, %{"id" => id}) do
-    with {:ok, menu} <- Repo.fetch(from m in EventMenu, where: m.id == ^id) do
+    with {:ok, menu} <- fetch_own(conn, id) do
       Repo.delete(menu)
       send_resp(conn, :no_content, "")
     end
+  end
+
+  # Someone else's menu is a 404, so ids cannot be probed.
+  defp fetch_own(conn, id) do
+    user_id = conn.assigns.current_user.id
+    Repo.fetch(from m in EventMenu, where: m.id == ^id and m.user_id == ^user_id)
   end
 end

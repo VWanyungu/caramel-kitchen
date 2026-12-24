@@ -239,7 +239,7 @@ defmodule CaramelKitchen.MealPlans do
     |> Repo.all()
   end
 
-  def get_plan!(id), do: Repo.get!(MealPlan, id)
+  def get_plan!(id, user_id), do: Repo.get_by!(MealPlan, id: id, user_id: user_id)
 
   def get_plan(id) do
     case Repo.get(MealPlan, id) do
@@ -275,7 +275,7 @@ defmodule CaramelKitchen.MealPlans do
               from(m in MealPlan, where: m.id == ^meal_plan.id)
               |> Repo.update_all(inc: [save_count: 1])
 
-              updated = get_plan!(meal_plan.id)
+              updated = get_plan!(meal_plan.id, meal_plan.user_id)
 
               {:ok,
                %{
@@ -332,7 +332,7 @@ defmodule CaramelKitchen.MealPlans do
               from(m in MealPlan, where: m.id == ^meal_plan.id and m.save_count > 0)
               |> Repo.update_all(inc: [save_count: -1])
 
-              updated = get_plan!(meal_plan.id)
+              updated = get_plan!(meal_plan.id, meal_plan.user_id)
 
               {:ok,
                %{
@@ -617,7 +617,7 @@ defmodule CaramelKitchen.MealPlans do
   defp slot_pool(recipes, meals) do
     filtered =
       Enum.filter(recipes, fn r ->
-        (r.meal && r.meal in meals) or (r.course && r.course in meals)
+        r.meal in meals or r.course in meals
       end)
 
     if filtered == [], do: recipes, else: filtered

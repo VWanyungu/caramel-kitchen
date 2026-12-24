@@ -9,7 +9,7 @@ defmodule CaramelKitchen.Auth.Guardian do
 
   @impl true
   def resource_from_claims(%{"sub" => id}) do
-    case Accounts.get_user(id) do
+    case get_active_user(id) do
       {:ok, user} -> {:ok, user}
       _ -> {:error, :resource_not_found}
     end
@@ -38,9 +38,15 @@ defmodule CaramelKitchen.Auth.Guardian do
   @doc "Refresh access token using refresh token (rotation)."
   def refresh_access_token(refresh_token) do
     with {:ok, %{"sub" => id}} <- decode_and_verify(refresh_token, %{"typ" => "refresh"}),
-         {:ok, user} <- Accounts.get_user(id) do
+         {:ok, user} <- get_active_user(id) do
       # Issue a brand new access and refresh token pair
       generate_tokens(user)
+    end
+  end
+
+  defp get_active_user(id) do
+    with {:ok, user} <- Accounts.get_user(id) do
+      if Accounts.User.active?(user), do: {:ok, user}, else: {:error, :account_deactivated}
     end
   end
 end

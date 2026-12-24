@@ -10,6 +10,9 @@ defmodule CaramelKitchen.Cache do
 
   require Logger
 
+  # Mix is not available at runtime in a release.
+  @env Mix.env()
+
   @l1_ttl :timer.seconds(30)
 
   # ── Read ──────────────────────────────────────────────────────
@@ -101,7 +104,7 @@ defmodule CaramelKitchen.Cache do
   # ── L2: Redis ─────────────────────────────────────────────────
 
   defp l2_get(key) do
-    if Mix.env() == :test do
+    if @env == :test do
       :miss
     else
       case Redix.command(:redix, ["GET", prefixed(key)]) do
@@ -125,7 +128,7 @@ defmodule CaramelKitchen.Cache do
   end
 
   defp l2_put(key, val, ttl_ms) do
-    if Mix.env() == :test do
+    if @env == :test do
       :ok
     else
       ttl_secs = max(div(ttl_ms, 1000), 1)
@@ -151,7 +154,7 @@ defmodule CaramelKitchen.Cache do
   end
 
   defp l2_delete(key) do
-    if Mix.env() == :test do
+    if @env == :test do
       :ok
     else
       Redix.command(:redix, ["DEL", prefixed(key)])
@@ -163,7 +166,7 @@ defmodule CaramelKitchen.Cache do
   end
 
   defp l2_pattern_delete(pattern) do
-    if Mix.env() == :test do
+    if @env == :test do
       :ok
     else
       case Redix.command(:redix, ["SCAN", "0", "MATCH", prefixed(pattern), "COUNT", "100"]) do

@@ -145,7 +145,7 @@ defmodule CaramelKitchenWeb.RecipeController do
   def show(conn, %{"id" => id}) do
     user = conn.assigns[:current_user]
 
-    with {:ok, recipe} <- Recipes.get_recipe(id) do
+    with {:ok, recipe} <- Recipes.get_live_recipe(id) do
       if (recipe.is_special || false) && not Recipes.has_recipe_access?(recipe, user) do
         conn
         |> put_status(:payment_required)

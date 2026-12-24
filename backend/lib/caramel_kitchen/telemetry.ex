@@ -84,7 +84,6 @@ defmodule CaramelKitchen.Analytics do
 
     from(r in Recipe,
       where: r.creator_id == ^creator_id and r.status == "live",
-      where: is_nil(^since) or r.published_at >= ^since,
       order_by: [desc: r.engagement_score],
       limit: ^limit,
       select: %{
@@ -98,6 +97,7 @@ defmodule CaramelKitchen.Analytics do
         published_at: r.published_at
       }
     )
+    |> since(:published_at, since)
     |> Repo.all()
   end
 
@@ -119,7 +119,7 @@ defmodule CaramelKitchen.Analytics do
            ) do
         {:ok, %{rows: [[avg, total]]}} ->
           Map.merge(base || %{}, %{
-            avg_vector: avg,
+            avg_vector: avg && Pgvector.to_list(avg),
             total_users: total,
             dimensions: ~w(sour sweet tangy spicy savory bitter umami mild)
           })
@@ -136,9 +136,7 @@ defmodule CaramelKitchen.Analytics do
 
     total =
       Repo.aggregate(
-        from(q in "ai_queries",
-          where: is_nil(^since) or q.inserted_at >= ^since
-        ),
+        since(from(q in "ai_queries"), :inserted_at, since),
         :count,
         :id
       )
@@ -164,6 +162,10 @@ defmodule CaramelKitchen.Analytics do
       creators: Repo.aggregate(from(u in User, where: u.role == "creator"), :count, :id)
     }
   end
+
+  # No lower bound for all_time.
+  defp since(query, _field, nil), do: query
+  defp since(query, field, since), do: where(query, [q], field(q, ^field) >= ^since)
 
   defp period_to_datetime(:last_7_days),
     do: DateTime.add(DateTime.utc_now(), -7 * 86_400, :second)
