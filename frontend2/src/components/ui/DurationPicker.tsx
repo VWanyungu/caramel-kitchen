@@ -29,7 +29,7 @@ export const DurationPicker: React.FC<DurationPickerProps> = ({
     <div
       className={`space-y-5 font-sans ${className}`.trim()}
     >
-      <h3 className="text-[11px] font-bold tracking-widest text-neutral-400 uppercase">
+      <h3 className="text-[11px] font-bold tracking-widest text-subtle uppercase">
         {title}
       </h3>
 
@@ -43,9 +43,9 @@ export const DurationPicker: React.FC<DurationPickerProps> = ({
               type="button"
               onClick={() => handleSelect(option)}
               aria-pressed={isSelected}
-              className={`relative w-16 h-16 sm:w-20 sm:h-20 rounded-full flex flex-col items-center justify-center cursor-pointer transition-all duration-200 select-none shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white bg-white text-neutral-900 shadow-md scale-105 ring-1 ring-black ${isSelected
-                ? 'ring-butter'
-                : ''
+              className={`relative w-16 h-16 sm:w-20 sm:h-20 rounded-full flex flex-col items-center justify-center cursor-pointer transition-all duration-200 select-none shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-caramel bg-canvas text-ink shadow-md scale-105 ring-1 ${isSelected
+                ? 'ring-caramel'
+                : 'ring-line'
                 }`}
             >
               {/* Clock Face SVG Ticks */}
@@ -63,8 +63,7 @@ export const DurationPicker: React.FC<DurationPickerProps> = ({
                       y1={isMajor ? '6' : '8'}
                       x2="50"
                       y2={isMajor ? '13' : '11'}
-                      // stroke={isSelected ? '#18181b' : '#ffffff'}
-                      stroke={'black'}
+                      stroke="currentColor"
                       strokeOpacity={
                         isMajor
                           ? 0.75
@@ -139,7 +138,7 @@ export const DurationPicker: React.FC<DurationPickerProps> = ({
       </div>
 
       {caption && (
-        <p className="text-xs text-neutral-400 leading-relaxed font-sans">
+        <p className="text-xs text-subtle leading-relaxed font-sans">
           {caption}
         </p>
       )}

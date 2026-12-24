@@ -8,7 +8,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
 
   if (status === 'loading') {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center text-gray-500">
+      <div className="flex min-h-[50vh] items-center justify-center text-muted">
         Loading…
       </div>
     )

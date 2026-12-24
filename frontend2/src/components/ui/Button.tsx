@@ -41,22 +41,22 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 
     if (variant === 'chip') {
       variantClasses = isActive
-        ? 'border border-black bg-black text-white shadow-xs'
-        : 'border border-gray-300 text-gray-600 bg-white hover:bg-ink/5'
+        ? 'border border-ink bg-ink text-canvas shadow-xs'
+        : 'border border-line text-muted bg-canvas hover:bg-ink/5'
     } else {
       switch (variant) {
         case 'primary':
           variantClasses = 'bg-caramel hover:bg-caramel/90 text-white shadow-xs border border-transparent'
           break
         case 'dark':
-          variantClasses = 'bg-white dark:bg-black dark:text-white hover:bg-caramel/90 text-caramel hover:text-white border border-caramel/30 shadow-xs'
+          variantClasses = 'bg-canvas hover:bg-caramel/90 text-caramel hover:text-white border border-caramel/30 shadow-xs'
           break
         case 'secondary':
         case 'outline':
-          variantClasses = 'bg-white dark:bg-transparent hover:bg-ink/5 dark:hover:bg-caramel/20 text-ink border border-gray-300 shadow-xs'
+          variantClasses = 'bg-canvas dark:bg-transparent hover:bg-ink/5 dark:hover:bg-caramel/20 text-ink border border-line shadow-xs'
           break
         case 'ghost':
-          variantClasses = 'bg-transparent text-gray-500 hover:text-ink hover:bg-gray-100 border border-transparent'
+          variantClasses = 'bg-transparent text-muted hover:text-ink hover:bg-surface border border-transparent'
           break
       }
     }

@@ -14,7 +14,7 @@ import {
   Menu,
   LogOut,
   LogIn,
-  UserPlus, Book, BookOpen, ShieldCheck
+  UserPlus, Book, BookOpen, Layers, ShieldCheck
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
@@ -50,7 +50,7 @@ export function Navbar() {
 
   // Monitor whether user has scrolled past filter bar on browse page
   useEffect(() => {
-    if (pathname !== "/browse") {
+    if (pathname !== "/recipes") {
       setIsScrolledPastFilter(false);
       return;
     }
@@ -78,7 +78,7 @@ export function Navbar() {
 
   const handleSearchChange = (val: string) => {
     setSearchVal(val);
-    if (pathname === "/browse") {
+    if (pathname === "/recipes") {
       setSearchParams((prev) => {
         if (val) {
           prev.set("q", val);
@@ -92,8 +92,8 @@ export function Navbar() {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (pathname !== "/browse") {
-      navigate(`/browse?q=${encodeURIComponent(searchVal)}`);
+    if (pathname !== "/recipes") {
+      navigate(`/recipes?q=${encodeURIComponent(searchVal)}`);
     }
   };
 
@@ -319,6 +319,17 @@ export function Navbar() {
               />
             </Link>
 
+            <Link
+              to="/courses"
+              className={`flex items-center gap-2 px-3.5 xl:px-4 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all duration-200 ${pathname === "/courses"
+                ? "bg-white dark:bg-[#120905] text-caramel shadow-xs"
+                : "text-gray-600 dark:text-gray-300 hover:text-ink dark:hover:text-caramel"
+                }`}
+            >
+              <Layers size={15} />
+              <span>Courses</span>
+            </Link>
+
             <div className="h-4 w-px bg-gray-300 dark:bg-stone-800 mx-1" />
 
             <button
@@ -344,11 +355,13 @@ export function Navbar() {
 
               {isAuthenticated ? (
                 <>
-                  <Link to="/admin">
-                    <Button variant="dark" size="sm" icon={<ShieldCheck size={14} />}>
-                      Admin
-                    </Button>
-                  </Link>
+                  {user?.role === "admin" && (
+                    <Link to="/admin">
+                      <Button variant="dark" size="sm" icon={<ShieldCheck size={14} />}>
+                        Admin
+                      </Button>
+                    </Link>
+                  )}
 
                   {isCreator && (
                     <Link to="/creator">
@@ -655,6 +668,35 @@ export function Navbar() {
                 PRO
               </span>
             </Link>
+
+            <Link
+              to="/collections"
+              onClick={closeMobileMenu}
+              className="flex items-center gap-3.5 px-3.5 py-3 rounded-2xl font-medium text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100/70 dark:hover:bg-stone-800/60"
+            >
+              <BookOpen size={18} className="text-gray-400 dark:text-stone-400" />
+              <span>Collections</span>
+            </Link>
+
+            <Link
+              to="/courses"
+              onClick={closeMobileMenu}
+              className="flex items-center gap-3.5 px-3.5 py-3 rounded-2xl font-medium text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100/70 dark:hover:bg-stone-800/60"
+            >
+              <Layers size={18} className="text-gray-400 dark:text-stone-400" />
+              <span>Courses</span>
+            </Link>
+
+            {user?.role === "admin" && (
+              <Link
+                to="/admin"
+                onClick={closeMobileMenu}
+                className="flex items-center gap-3.5 px-3.5 py-3 rounded-2xl font-medium text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100/70 dark:hover:bg-stone-800/60"
+              >
+                <ShieldCheck size={18} className="text-gray-400 dark:text-stone-400" />
+                <span>Admin</span>
+              </Link>
+            )}
 
             {isAuthenticated && isCreator && (
               <Link

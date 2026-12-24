@@ -1,17 +1,13 @@
 import {
-  AtSign,
   ChevronDown,
   ChevronUp,
-  Image as ImageIcon,
-  Link2,
-  MoreHorizontal,
-  Smile,
   ThumbsDown,
   ThumbsUp,
   ArrowUpDown,
 } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "../auth/useAuth";
+import { Button } from "./ui";
 
 interface CommentReply {
   id: string;
@@ -36,64 +32,16 @@ interface CommentItem {
   replies: CommentReply[];
 }
 
-const INITIAL_COMMENTS: CommentItem[] = [
-  {
-    id: "c1",
-    author: "Ziyech",
-    avatar:
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&h=120&q=80",
-    timestamp: "1 hour ago",
-    text: "This recipe brings back nostalgic family dinners! I tweaked the simmering time slightly and the sauce reduced to pure perfection. The aroma of cardamom is incredible.",
-    upvotes: 23,
-    downvotes: 2,
-    replies: [
-      {
-        id: "r1",
-        author: "Shakira",
-        avatar:
-          "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&h=120&q=80",
-        timestamp: "23 minutes ago",
-        text: "Totally agree about simmering a bit longer. Adding fresh crushed coriander right at the end also elevated the whole dish!",
-        upvotes: 15,
-        downvotes: 1,
-      },
-      {
-        id: "r2",
-        author: "Ryan Timber",
-        avatar:
-          "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&h=120&q=80",
-        timestamp: "15 minutes ago",
-        text: "Did you use regular coconut milk or coconut cream? I found coconut cream gave it a silkier texture.",
-        upvotes: 3,
-        downvotes: 0,
-      },
-    ],
-  },
-  {
-    id: "c2",
-    author: "McTominay",
-    avatar:
-      "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&h=120&q=80",
-    timestamp: "3 hours ago",
-    text: "Cooked this for Sunday dinner and the whole family loved it. Super simple instructions to follow, even for beginner home cooks.",
-    upvotes: 23,
-    downvotes: 3,
-    replies: [],
-  },
-];
-
 export function RecipeComments() {
   const { user } = useAuth();
-  const [comments, setComments] = useState<CommentItem[]>(INITIAL_COMMENTS);
+  const [comments, setComments] = useState<CommentItem[]>([]);
   const [inputText, setInputText] = useState("");
   const [sortBy, setSortBy] = useState<"recent" | "top">("recent");
   const [activeReplyId, setActiveReplyId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
   const [expandedReplies, setExpandedReplies] = useState<
     Record<string, boolean>
-  >({
-    c1: true,
-  });
+  >({});
 
   const totalCommentCount = comments.reduce(
     (acc, c) => acc + 1 + c.replies.length,
@@ -107,9 +55,7 @@ export function RecipeComments() {
     const newComment: CommentItem = {
       id: `c_${Date.now()}`,
       author: user?.name || "You",
-      avatar:
-        user?.avatar_url ||
-        "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&h=120&q=80",
+      avatar: user?.avatar_url || "",
       timestamp: "Just now",
       text: inputText.trim(),
       upvotes: 0,
@@ -127,9 +73,7 @@ export function RecipeComments() {
     const newReply: CommentReply = {
       id: `r_${Date.now()}`,
       author: user?.name || "You",
-      avatar:
-        user?.avatar_url ||
-        "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&h=120&q=80",
+      avatar: user?.avatar_url || "",
       timestamp: "Just now",
       text: replyText.trim(),
       upvotes: 0,
@@ -229,199 +173,152 @@ export function RecipeComments() {
     return 0; // Default chronological
   });
 
+  const actionClass =
+    "flex items-center gap-1.5 rounded py-1 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-caramel";
+
+  const avatar = (name: string, src: string | undefined, size: string) =>
+    src ? (
+      <img
+        src={src}
+        alt=""
+        className={`${size} rounded-full object-cover shrink-0`}
+      />
+    ) : (
+      <span
+        aria-hidden
+        className={`${size} flex shrink-0 items-center justify-center rounded-full bg-caramel/10 text-sm font-bold text-caramel`}
+      >
+        {name[0]?.toUpperCase()}
+      </span>
+    );
+
+  const voteButtons = (
+    item: CommentReply,
+    onVote: (type: "up" | "down") => void,
+  ) => (
+    <>
+      <button
+        type="button"
+        onClick={() => onVote("up")}
+        aria-label={`Upvote, ${item.upvotes}`}
+        aria-pressed={item.userVote === "up"}
+        className={`${actionClass} ${item.userVote === "up" ? "text-caramel font-bold" : "hover:text-caramel"}`}
+      >
+        <ThumbsUp
+          size={14}
+          className={item.userVote === "up" ? "fill-current" : ""}
+        />
+        <span>{item.upvotes}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => onVote("down")}
+        aria-label={`Downvote, ${item.downvotes}`}
+        aria-pressed={item.userVote === "down"}
+        className={`${actionClass} ${item.userVote === "down" ? "text-ink font-bold" : "hover:text-ink"}`}
+      >
+        <ThumbsDown
+          size={14}
+          className={item.userVote === "down" ? "fill-current" : ""}
+        />
+        <span>{item.downvotes}</span>
+      </button>
+    </>
+  );
+
   return (
-    <section className="mt-14 rounded-2xl bg-white dark:bg-[#1d120a] border border-taupe/15 dark:border-stone-850 md:p-8 shadow-xs font-sans transition-colors duration-300">
-      {/* Top Comment Input Box */}
-      <form onSubmit={handleAddComment} className="space-y-4">
-        <div className="flex gap-4 items-start">
-          <div className="hidden w-10 h-10 rounded-full bg-caramel/10 border border-caramel/20 md:flex items-center justify-center text-caramel font-bold text-sm shrink-0 overflow-hidden">
-            {user?.avatar_url ? (
-              <img
-                src={user.avatar_url}
-                alt={user?.name || "User"}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <span>{user?.name ? user.name[0].toUpperCase() : "C"}</span>
-            )}
-          </div>
-
-          <div className="flex-1 rounded-t-2xl md:rounded-2xl border-b md:border border-gray-200 dark:border-stone-800 bg-gray-50/50 dark:bg-[#120905]/40 p-4 transition-all md:focus-within:border-caramel/40 md:focus-within:bg-white dark:md:focus-within:bg-[#120905] md:focus-within:shadow-xs">
-            <textarea
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              placeholder="Share your mind..."
-              rows={3}
-              className="w-full bg-transparent text-sm text-ink dark:text-parchment placeholder-gray-400 focus:outline-hidden resize-none leading-relaxed"
-            />
-
-            {/* Input Toolbar */}
-            <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-stone-850/60 mt-2">
-              <div className="flex items-center gap-1 sm:gap-2 text-gray-400">
-                <button
-                  type="button"
-                  title="Attach link"
-                  className="p-1.5 hover:text-caramel hover:bg-caramel/5 rounded-lg transition-colors cursor-pointer"
-                >
-                  <Link2 size={16} />
-                </button>
-                <button
-                  type="button"
-                  title="Add image"
-                  className="p-1.5 hover:text-caramel hover:bg-caramel/5 rounded-lg transition-colors cursor-pointer"
-                >
-                  <ImageIcon size={16} />
-                </button>
-                <button
-                  type="button"
-                  title="Add GIF"
-                  className="px-1.5 py-0.5 text-[10px] font-extrabold border border-current rounded hover:text-caramel hover:bg-caramel/5 transition-colors cursor-pointer"
-                >
-                  GIF
-                </button>
-                <button
-                  type="button"
-                  title="Insert emoji"
-                  className="p-1.5 hover:text-caramel hover:bg-caramel/5 rounded-lg transition-colors cursor-pointer"
-                >
-                  <Smile size={16} />
-                </button>
-                <button
-                  type="button"
-                  title="Mention someone"
-                  className="p-1.5 hover:text-caramel hover:bg-caramel/5 rounded-lg transition-colors cursor-pointer"
-                >
-                  <AtSign size={16} />
-                </button>
-              </div>
-
-              <button
-                type="submit"
-                disabled={!inputText.trim()}
-                className="px-5 py-2 rounded-full bg-caramel hover:bg-caramel/90 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
-              >
-                Post
-              </button>
-            </div>
-          </div>
-        </div>
-      </form>
-
-      {/* Header with Comment count & Sort Filter */}
-      <div className="mx-6 md:mx-0 mt-8 mb-6 flex items-center justify-between border-b border-gray-100 dark:border-stone-850 pb-4">
+    <section className="card mt-14 font-sans">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <h3 className="font-serif md:text-xl font-bold text-ink dark:text-parchment">
-            Comments
-          </h3>
-          <span className="hidden md:block bg-caramel/15 text-caramel text-xs font-extrabold px-2.5 py-0.5 rounded-full">
+          <h2 className="font-display text-xl font-bold text-ink">Comments</h2>
+          <span className="bg-caramel/10 text-caramel text-xs font-bold px-2.5 py-0.5 rounded-full">
             {totalCommentCount}
           </span>
         </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setSortBy(sortBy === "recent" ? "top" : "recent")}
-            className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400 hover:text-ink dark:hover:text-parchment px-3 py-1.5 rounded-lg border border-gray-200 dark:border-stone-800 transition-colors cursor-pointer"
-          >
-            <ArrowUpDown size={13} className="text-caramel" />
-            <span>{sortBy === "recent" ? "Most Recent" : "Top Rated"}</span>
-            <ChevronDown size={14} className="opacity-60" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setSortBy(sortBy === "recent" ? "top" : "recent")}
+          className={`${actionClass} text-xs font-semibold text-muted hover:text-ink`}
+          aria-label={`Sort: ${sortBy === "recent" ? "Most Recent" : "Top Rated"}. Change sort order`}
+        >
+          <ArrowUpDown size={13} className="text-caramel" />
+          <span>{sortBy === "recent" ? "Most Recent" : "Top Rated"}</span>
+        </button>
       </div>
 
-      {/* Comments Feed */}
-      <div className="mx-6 md:mx-0 pb-6 space-y-8">
+      {/* shortcut: no comments API yet, so comments live in memory only */}
+      <form onSubmit={handleAddComment} className="space-y-3">
+        <textarea
+          value={inputText}
+          onChange={(e) => setInputText(e.target.value)}
+          aria-label="Your comment"
+          placeholder="Share your mind..."
+          rows={3}
+          className="field resize-none leading-relaxed"
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-subtle">
+            Comments aren't saved yet and disappear when you leave this page.
+          </p>
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            disabled={!inputText.trim()}
+          >
+            Post
+          </Button>
+        </div>
+      </form>
+
+      <div className="mt-8 space-y-8">
+        {sortedComments.length === 0 && (
+          <p className="text-sm text-muted">No comments yet.</p>
+        )}
         {sortedComments.map((comment) => {
           const hasReplies = comment.replies.length > 0;
           const isRepliesExpanded = expandedReplies[comment.id] ?? true;
 
           return (
             <div key={comment.id} className="space-y-4">
-              {/* Main Parent Comment */}
-              <div className="flex items-start gap-3.5 group">
-                <img
-                  src={comment.avatar}
-                  alt={comment.author}
-                  className="w-10 h-10 rounded-full object-cover shrink-0 ring-2 ring-gray-100 dark:ring-stone-800"
-                />
-
-                <div className="flex-1 space-y-1.5">
-                  {/* Author Header */}
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-ink dark:text-white">
-                        {comment.author}
-                      </span>
-                      <span className="text-xs text-gray-400 font-medium">
-                        {comment.timestamp}
-                      </span>
-                    </div>
-
-                    <button
-                      title="More options"
-                      className="text-gray-400 hover:text-ink dark:hover:text-parchment p-1 rounded transition-colors cursor-pointer"
-                    >
-                      <MoreHorizontal size={15} />
-                    </button>
+              <div className="flex items-start gap-3.5">
+                {avatar(comment.author, comment.avatar, "w-10 h-10")}
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-sm text-ink">
+                      {comment.author}
+                    </span>
+                    <span className="text-xs text-subtle">
+                      {comment.timestamp}
+                    </span>
                   </div>
-
-                  {/* Comment Body */}
-                  <p className="text-xs sm:text-sm text-gray-700 dark:text-gray-300 leading-relaxed max-w-3xl">
+                  <p className="text-sm text-muted leading-relaxed break-words">
                     {comment.text}
                   </p>
-
-                  {/* Comment Actions (Upvote, Downvote, Reply) */}
-                  <div className="flex items-center gap-4 pt-1 text-xs font-semibold text-gray-500 dark:text-gray-400">
+                  <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-muted">
+                    {voteButtons(comment, (type) =>
+                      handleVoteComment(comment.id, type),
+                    )}
                     <button
-                      onClick={() => handleVoteComment(comment.id, "up")}
-                      className={`flex items-center gap-1.5 transition-colors cursor-pointer ${comment.userVote === "up"
-                        ? "text-caramel font-bold"
-                        : "hover:text-caramel"
-                        }`}
-                    >
-                      <ThumbsUp
-                        size={14}
-                        className={
-                          comment.userVote === "up" ? "fill-caramel" : ""
-                        }
-                      />
-                      <span>{comment.upvotes}</span>
-                    </button>
-
-                    <button
-                      onClick={() => handleVoteComment(comment.id, "down")}
-                      className={`flex items-center gap-1.5 transition-colors cursor-pointer ${comment.userVote === "down"
-                        ? "text-red-500 font-bold"
-                        : "hover:text-red-500"
-                        }`}
-                    >
-                      <ThumbsDown
-                        size={14}
-                        className={
-                          comment.userVote === "down" ? "fill-red-500" : ""
-                        }
-                      />
-                      <span>{comment.downvotes}</span>
-                    </button>
-
-                    <button
+                      type="button"
                       onClick={() =>
                         setActiveReplyId(
                           activeReplyId === comment.id ? null : comment.id,
                         )
                       }
-                      className="hover:text-caramel transition-colors cursor-pointer"
+                      aria-expanded={activeReplyId === comment.id}
+                      className={`${actionClass} hover:text-caramel`}
                     >
                       Reply
                     </button>
-
                     {hasReplies && (
                       <button
+                        type="button"
                         onClick={() => toggleReplies(comment.id)}
-                        className="flex items-center gap-1 text-caramel hover:underline transition-all cursor-pointer font-bold ml-1"
+                        aria-expanded={isRepliesExpanded}
+                        className={`${actionClass} text-caramel font-bold hover:underline`}
                       >
-                        <span>Reply ({comment.replies.length})</span>
+                        <span>Replies ({comment.replies.length})</span>
                         {isRepliesExpanded ? (
                           <ChevronUp size={14} />
                         ) : (
@@ -433,113 +330,57 @@ export function RecipeComments() {
                 </div>
               </div>
 
-              {/* In-line Reply Input */}
               {activeReplyId === comment.id && (
-                <div className="ml-12 pl-4 border-l-2 border-caramel/20 py-2">
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={replyText}
-                      onChange={(e) => setReplyText(e.target.value)}
-                      placeholder={`Reply to ${comment.author}...`}
-                      className="flex-1 text-xs px-3.5 py-2 rounded-xl bg-gray-50 dark:bg-[#120905] border border-gray-200 dark:border-stone-800 text-ink dark:text-parchment focus:outline-hidden focus:border-caramel/40"
-                    />
-                    <button
-                      onClick={() => handleAddReply(comment.id)}
-                      className="px-4 py-1.5 bg-caramel text-white font-bold text-xs rounded-xl hover:bg-caramel/90 transition-colors cursor-pointer"
-                    >
-                      Reply
-                    </button>
-                  </div>
-                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleAddReply(comment.id);
+                  }}
+                  className="ml-6 sm:ml-12 flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    autoFocus
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    aria-label={`Reply to ${comment.author}`}
+                    placeholder={`Reply to ${comment.author}...`}
+                    className="field min-w-0 flex-1"
+                  />
+                  <Button type="submit" variant="primary" size="sm">
+                    Reply
+                  </Button>
+                </form>
               )}
 
-              {/* Nested Replies with Threading Connector Lines */}
               {hasReplies && isRepliesExpanded && (
-                <div className="ml-5 sm:ml-6 pl-6 border-l-2 border-gray-200 dark:border-stone-850 space-y-6 pt-2">
+                <div className="ml-5 sm:ml-6 pl-4 sm:pl-6 border-l border-line space-y-6">
                   {comment.replies.map((reply) => (
-                    <div
-                      key={reply.id}
-                      className="relative flex items-start gap-3.5 group"
-                    >
-                      {/* Curved Connector Indicator */}
-                      <div className="absolute -left-6 top-3 w-4 h-4 border-b-2 border-gray-200 dark:border-stone-850 rounded-bl-lg pointer-events-none" />
-
-                      <img
-                        src={reply.avatar}
-                        alt={reply.author}
-                        className="w-8 h-8 rounded-full object-cover shrink-0 ring-2 ring-gray-100 dark:ring-stone-800 mt-0.5"
-                      />
-
-                      <div className="flex-1 space-y-1">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-xs sm:text-sm text-ink dark:text-white">
-                              {reply.author}
-                            </span>
-                            <span className="text-[11px] text-gray-400 font-medium">
-                              {reply.timestamp}
-                            </span>
-                          </div>
-
-                          <button
-                            title="More options"
-                            className="text-gray-400 hover:text-ink dark:hover:text-parchment p-1 rounded transition-colors cursor-pointer"
-                          >
-                            <MoreHorizontal size={14} />
-                          </button>
+                    <div key={reply.id} className="flex items-start gap-3">
+                      {avatar(reply.author, reply.avatar, "w-8 h-8")}
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-sm text-ink">
+                            {reply.author}
+                          </span>
+                          <span className="text-[11px] text-subtle">
+                            {reply.timestamp}
+                          </span>
                         </div>
-
-                        <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
+                        <p className="text-sm text-muted leading-relaxed break-words">
                           {reply.text}
                         </p>
-
-                        {/* Reply Actions */}
-                        <div className="flex items-center gap-4 pt-1 text-xs font-semibold text-gray-500 dark:text-gray-400">
+                        <div className="flex items-center gap-4 text-xs font-semibold text-muted">
+                          {voteButtons(reply, (type) =>
+                            handleVoteReply(comment.id, reply.id, type),
+                          )}
                           <button
-                            onClick={() =>
-                              handleVoteReply(comment.id, reply.id, "up")
-                            }
-                            className={`flex items-center gap-1.5 transition-colors cursor-pointer ${reply.userVote === "up"
-                              ? "text-caramel font-bold"
-                              : "hover:text-caramel"
-                              }`}
-                          >
-                            <ThumbsUp
-                              size={13}
-                              className={
-                                reply.userVote === "up" ? "fill-caramel" : ""
-                              }
-                            />
-                            <span>{reply.upvotes}</span>
-                          </button>
-
-                          <button
-                            onClick={() =>
-                              handleVoteReply(comment.id, reply.id, "down")
-                            }
-                            className={`flex items-center gap-1.5 transition-colors cursor-pointer ${reply.userVote === "down"
-                              ? "text-red-500 font-bold"
-                              : "hover:text-red-500"
-                              }`}
-                          >
-                            <ThumbsDown
-                              size={13}
-                              className={
-                                reply.userVote === "down" ? "fill-red-500" : ""
-                              }
-                            />
-                            {reply.downvotes > 0 && (
-                              <span>{reply.downvotes}</span>
-                            )}
-                          </button>
-
-                          <button
+                            type="button"
                             onClick={() => {
                               setActiveReplyId(comment.id);
                               setReplyText(`@${reply.author} `);
                             }}
-                            className="hover:text-caramel transition-colors cursor-pointer"
+                            className={`${actionClass} hover:text-caramel`}
                           >
                             Reply
                           </button>
