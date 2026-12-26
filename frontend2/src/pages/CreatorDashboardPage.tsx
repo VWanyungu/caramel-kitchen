@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
-import { apiDelete, apiGet, apiPost, apiPut, ApiError } from "../lib/api";
+import { apiDelete, apiGet, apiPost, ApiError } from "../lib/api";
 import { Button } from "../components/ui";
 import { CreatorAnalytics } from "../components/creator/CreatorAnalytics";
 import { RecipeEditor } from "../components/creator/RecipeEditor";
@@ -42,12 +42,8 @@ export function CreatorDashboardPage() {
     setBusyId(id);
     setActionError("");
     try {
-      // The admin response has no ingredients, steps or servings; the public one does.
-      const [full, admin] = await Promise.all([
-        apiGet<{ data: Recipe }>(`/recipes/${id}`, undefined, { auth: false }),
-        apiGet<{ data: Recipe }>(`/admin/recipes/${id}`),
-      ]);
-      setEditing({ recipe: { ...full.data, ...admin.data } });
+      const { data } = await apiGet<{ data: Recipe }>(`/admin/recipes/${id}`);
+      setEditing({ recipe: data });
     } catch (e) {
       setActionError(errorText(e));
     } finally {
@@ -71,12 +67,6 @@ export function CreatorDashboardPage() {
         await apiDelete(path);
       } else {
         await apiPost(`${path}/${action}`);
-        // shortcut: the publish endpoint validates but leaves drafts as drafts (content.ex
-        // schedule_publish); move it out of draft and publish again. Remove once the backend is fixed.
-        if (action === "publish" && recipe.status === "draft") {
-          await apiPut(path, { status: "scheduled" });
-          await apiPost(`${path}/publish`);
-        }
       }
     } catch (e) {
       setActionError(errorText(e));

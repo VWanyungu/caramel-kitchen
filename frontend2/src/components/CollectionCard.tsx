@@ -3,11 +3,15 @@ import { Link } from "react-router-dom";
 import { Bookmark, BookmarkCheck, Diamond, Layers, Lock, Sun } from "lucide-react";
 import type { Collection } from "../pages/collections/types";
 import { usePremiumModal } from "../context/PremiumModalContext";
+import { apiDelete, apiPost } from "../lib/api";
 import {
   isCollectionSaved,
   toggleSaveCollection,
   subscribeToSavedCollections,
 } from "../lib/savedCollectionsStorage";
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface CollectionCardProps {
   collection: Collection;
@@ -16,16 +20,20 @@ interface CollectionCardProps {
 
 export function CollectionCard({ collection, onSaveToggle }: CollectionCardProps) {
   const { isPremium, openPremiumModal } = usePremiumModal();
-  const itemCount = collection.items?.length || 0;
-  const [saved, setSaved] = useState<boolean>(isCollectionSaved(collection.id));
+  const isBackend = UUID_RE.test(collection.id);
+  const itemCount = collection.total_items ?? collection.items?.length ?? 0;
+  const [saved, setSaved] = useState<boolean>(() =>
+    isBackend ? Boolean(collection.is_saved) : isCollectionSaved(collection.id),
+  );
+  const [pending, setPending] = useState(false);
 
   useEffect(() => {
-    setSaved(isCollectionSaved(collection.id));
+    if (isBackend) return;
     const unsubscribe = subscribeToSavedCollections(() => {
       setSaved(isCollectionSaved(collection.id));
     });
     return unsubscribe;
-  }, [collection.id]);
+  }, [collection.id, isBackend]);
 
   const handleClick = (e: React.MouseEvent) => {
     if (collection.is_premium && !isPremium) {
@@ -38,13 +46,32 @@ export function CollectionCard({ collection, onSaveToggle }: CollectionCardProps
     }
   };
 
-  const handleSaveClick = (e: React.MouseEvent) => {
+  const handleSaveClick = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    const nowSaved = toggleSaveCollection(collection.id);
-    setSaved(nowSaved);
-    if (onSaveToggle) {
-      onSaveToggle(collection.id, nowSaved);
+    if (pending) return;
+
+    if (!isBackend) {
+      const nowSaved = toggleSaveCollection(collection.id);
+      setSaved(nowSaved);
+      onSaveToggle?.(collection.id, nowSaved);
+      return;
+    }
+
+    const next = !saved;
+    setSaved(next);
+    setPending(true);
+    try {
+      if (next) {
+        await apiPost(`/collections/${collection.id}/save`);
+      } else {
+        await apiDelete(`/collections/${collection.id}/save`);
+      }
+      onSaveToggle?.(collection.id, next);
+    } catch {
+      setSaved(!next);
+    } finally {
+      setPending(false);
     }
   };
 
@@ -56,7 +83,7 @@ export function CollectionCard({ collection, onSaveToggle }: CollectionCardProps
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-gray-100 dark:bg-stone-800">
         <img
-          src={collection.cover_image_url}
+          src={collection.cover_image_url || "/hero.jpg"}
           alt={collection.name}
           className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
         />
@@ -70,7 +97,7 @@ export function CollectionCard({ collection, onSaveToggle }: CollectionCardProps
               Premium
             </span>
           )}
-          {collection.is_seasonal && (
+          {collection.is_seasonal && collection.season_name && (
             <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/90 text-white text-[10px] font-bold tracking-wider uppercase backdrop-blur-md shadow-sm">
               <Sun size={10} />
               {collection.season_name}
@@ -88,7 +115,8 @@ export function CollectionCard({ collection, onSaveToggle }: CollectionCardProps
 
           <button
             type="button"
-            onClick={handleSaveClick}
+            onClick={(e) => void handleSaveClick(e)}
+            disabled={pending}
             title={saved ? "Remove from saved collections" : "Save collection"}
             className={`h-8 w-8 rounded-full backdrop-blur-md flex items-center justify-center transition-all duration-200 cursor-pointer shadow-md ${
               saved

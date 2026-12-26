@@ -104,9 +104,6 @@ defmodule CaramelKitchenWeb.AdminRecipeController do
       slug: recipe.slug,
       title: recipe.title,
       description: recipe.description,
-      ingredients: recipe.ingredients,
-      steps: recipe.steps,
-      serving_size: recipe.serving_size,
       status: recipe.status,
       # Access & Tier
       access_level: access_level,

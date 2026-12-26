@@ -12,30 +12,48 @@ interface AuthContextValue {
   login: (payload: LoginPayload) => Promise<void>
   signup: (payload: SignupPayload) => Promise<void>
   logout: () => void
+  refreshUser: () => Promise<void>
 }
 
 export const AuthContext = createContext<AuthContextValue | undefined>(undefined)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
-  const [status, setStatus] = useState<AuthStatus>('loading')
+  const [status, setStatus] = useState<AuthStatus>(() =>
+    tokenStorage.getAccessToken() ? 'loading' : 'unauthenticated',
+  )
 
-  useEffect(() => {
+  const refreshUser = useCallback(async () => {
     const accessToken = tokenStorage.getAccessToken()
     if (!accessToken) {
+      setUser(null)
       setStatus('unauthenticated')
       return
     }
+    const { data } = await apiGet<{ data: AuthUser }>('/me')
+    setUser(data)
+    setStatus('authenticated')
+  }, [])
+
+  useEffect(() => {
+    if (!tokenStorage.getAccessToken()) return
+    let active = true
 
     apiGet<{ data: AuthUser }>('/me')
       .then(({ data }) => {
+        if (!active) return
         setUser(data)
         setStatus('authenticated')
       })
       .catch(() => {
+        if (!active) return
         tokenStorage.clear()
         setStatus('unauthenticated')
       })
+
+    return () => {
+      active = false
+    }
   }, [])
 
   const login = useCallback(async (payload: LoginPayload) => {
@@ -69,7 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isCreator = user?.role === 'creator' || user?.role === 'admin'
 
   return (
-    <AuthContext.Provider value={{ user, status, isCreator, login, signup, logout }}>
+    <AuthContext.Provider value={{ user, status, isCreator, login, signup, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   )

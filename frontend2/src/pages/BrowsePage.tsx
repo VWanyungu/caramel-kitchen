@@ -1,95 +1,103 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-// import { apiGet } from "../lib/api";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { apiGet } from "../lib/api";
 import { FiltersModal } from "../components/FiltersModal";
 import { RecipeGrid } from "../components/RecipeGrid";
 import { SearchFilterBar } from "../components/SearchFilterBar";
 import { CategoriesGrid } from "../components/CategoriesGrid";
 import { EMPTY_FILTERS, type RecipeFilters } from "../features/browse/types";
-import { useRecipes } from "../features/browse/useRecipes";
+import { useRecipes, type BrowseTab } from "../features/browse/useRecipes";
 import { PLACEHOLDER_RECIPES } from "../features/browse/placeholderRecipes";
 
-type ActiveTab = "recipes" | "categories" | "trending" | "new" | "for_you" | "saved";
+const DEFAULT_CATEGORIES = [
+  "rice_dishes",
+  "chicken_dishes",
+  "beef_dishes",
+  "legume_dishes",
+  "vegetable_dishes",
+  "breakfast",
+  "snacks",
+];
 
 export function BrowsePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const qParam = searchParams.get("q") || "";
+  const tabParam = searchParams.get("tab");
+  const sortParam = searchParams.get("sort");
+
+  const initialTab: BrowseTab =
+    tabParam === "categories" ||
+    tabParam === "trending" ||
+    tabParam === "new" ||
+    tabParam === "for_you" ||
+    tabParam === "saved"
+      ? tabParam
+      : sortParam === "trending"
+        ? "trending"
+        : "recipes";
 
   const [filters, setFilters] = useState<RecipeFilters>(() => ({
     ...EMPTY_FILTERS,
     q: qParam,
   }));
+  const [prevQParam, setPrevQParam] = useState(qParam);
+  const [prevNavKey, setPrevNavKey] = useState(`${tabParam}|${sortParam}`);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [categories] = useState<string[]>([
-    "Main Food Categories",
-    "Rice Dishes",
-    "Chicken",
-    "Beef",
-    "Fish & Seafood",
-    "Vegetables",
-    "Legumes",
-    "Pasta",
-    "Breakfast",
-    "Breads & Pastries",
-    "Snacks",
-    "Baking",
-    "Desserts",
-    "Drinks",
-    "Lifestyle/Content Categories",
-    "Budget Friendly",
-    "Homemade",
-    "Kenyan",
-    "African",
-    "International",
-  ]);
-  const [activeTab, setActiveTab] = useState<ActiveTab>("recipes");
+  const [categories, setCategories] = useState<string[]>(DEFAULT_CATEGORIES);
+  const [activeTab, setActiveTab] = useState<BrowseTab>(initialTab);
   const navigate = useNavigate();
 
-  // Sync URL search query changes into local filters state
-  useEffect(() => {
+  // Sync URL search query & tab/sort params into state without an effect.
+  if (qParam !== prevQParam) {
+    setPrevQParam(qParam);
     setFilters((f) => ({ ...f, q: qParam }));
-  }, [qParam]);
+  }
+  const navKey = `${tabParam}|${sortParam}`;
+  if (navKey !== prevNavKey) {
+    setPrevNavKey(navKey);
+    setActiveTab(initialTab);
+  }
 
-  // Sync internal filter query changes back to URL search params
-  useEffect(() => {
-    if (filters.q !== qParam) {
+  const handleQueryChange = (q: string) => {
+    setFilters((f) => (f.q === q ? f : { ...f, q }));
+    if (q !== qParam) {
       setSearchParams(
         (prev) => {
-          if (filters.q) {
-            prev.set("q", filters.q);
+          const next = new URLSearchParams(prev);
+          if (q) {
+            next.set("q", q);
           } else {
-            prev.delete("q");
+            next.delete("q");
           }
-          return prev;
+          return next;
         },
         { replace: true },
       );
     }
-  }, [filters.q, qParam, setSearchParams]);
-
-  const handleQueryChange = (q: string) => {
-    setSearchParams(
-      (prev) => {
-        if (q) {
-          prev.set("q", q);
-        } else {
-          prev.delete("q");
-        }
-        return prev;
-      },
-      { replace: true },
-    );
   };
 
-  // useEffect(() => {
-  //   apiGet<{ data: Record<string, number> }>("/categories", undefined, {
-  //     auth: false,
-  //   })
-  //     .then(({ data }) => setCategories(Object.keys(data)))
-  //     .catch(() => setCategories([]));
-  // }, []);
+  useEffect(() => {
+    let cancelled = false;
+    apiGet<{ data: Record<string, number> }>("/categories", undefined, {
+      auth: false,
+    })
+      .then(({ data }) => {
+        if (cancelled) return;
+        const keys = Object.keys(data);
+        if (keys.length > 0) setCategories(keys);
+      })
+      .catch(() => {
+        // Keep DEFAULT_CATEGORIES fallback if categories endpoint is unreachable.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  const { recipes, status, hasMore, loadMore } = useRecipes(filters);
+  const { recipes, status, authRequired, hasMore, loadMore } = useRecipes(
+    filters,
+    activeTab,
+  );
 
   const handleSelectCategory = (catKey: string) => {
     if (catKey === "rift_valley") {
@@ -119,17 +127,20 @@ export function BrowsePage() {
     }
   };
 
+  const showingCategories = activeTab === "categories";
+
   return (
     <div className="min-h-screen w-screen md:w-full overflow-hidden">
-
       <div className="lg:px-52">
-
         <SearchFilterBar
           query={filters.q}
           onQueryChange={handleQueryChange}
           onOpenFilters={() => setFiltersOpen(true)}
           filters={filters}
-          onFiltersChange={setFilters}
+          onFiltersChange={(next) => {
+            setFilters(next);
+            if (activeTab === "categories") setActiveTab("recipes");
+          }}
           activeTab={activeTab}
           onActiveTabChange={setActiveTab}
         />
@@ -139,35 +150,45 @@ export function BrowsePage() {
           onClose={() => setFiltersOpen(false)}
           categories={categories}
           filters={filters}
-          onApply={(next) => setFilters(next)}
+          onApply={(next) => {
+            setFilters(next);
+            if (activeTab === "categories") setActiveTab("recipes");
+          }}
         />
 
         <main className="px-3 pb-8 lg:px-24 relative overflow-hidden min-h-125">
-          <div
-            className={`transition-all duration-500 ease-in-out ${activeTab === "recipes"
-              ? "opacity-100 translate-y-0 scale-100"
-              : "opacity-0 translate-y-4 scale-95 pointer-events-none absolute inset-x-8 lg:inset-x-24 top-6"
-              }`}
-          >
-            <RecipeGrid
-              recipes={recipes}
-              status={status}
-              hasMore={hasMore}
-              onLoadMore={loadMore}
-            />
-          </div>
-
-          <div
-            className={`transition-all duration-500 ease-in-out ${activeTab === "categories"
-              ? "opacity-100 translate-y-0 scale-100"
-              : "opacity-0 -translate-y-4 scale-95 pointer-events-none absolute inset-x-8 lg:inset-x-24 top-6"
-              }`}
-          >
-            <CategoriesGrid
-              onSelectCategory={handleSelectCategory}
-              onSurpriseMe={handleSurpriseMe}
-            />
-          </div>
+          {!showingCategories ? (
+            <div className="transition-all duration-500 ease-in-out opacity-100 translate-y-0 scale-100">
+              {authRequired ? (
+                <div className="py-16 text-center space-y-4">
+                  <p className="text-muted">
+                    Sign in to view your saved recipes.
+                  </p>
+                  <Link
+                    to="/login"
+                    state={{ from: { pathname: "/recipes" } }}
+                    className="inline-block rounded-full bg-caramel px-6 py-2.5 text-xs font-semibold text-white hover:bg-caramel/90"
+                  >
+                    Sign in
+                  </Link>
+                </div>
+              ) : (
+                <RecipeGrid
+                  recipes={recipes}
+                  status={status}
+                  hasMore={hasMore}
+                  onLoadMore={loadMore}
+                />
+              )}
+            </div>
+          ) : (
+            <div className="transition-all duration-500 ease-in-out opacity-100 translate-y-0 scale-100">
+              <CategoriesGrid
+                onSelectCategory={handleSelectCategory}
+                onSurpriseMe={handleSurpriseMe}
+              />
+            </div>
+          )}
         </main>
       </div>
     </div>

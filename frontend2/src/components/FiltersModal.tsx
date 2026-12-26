@@ -52,10 +52,12 @@ const COOKING_METHOD = [
   "Grilling",
   "Roasting",
   "Steaming",
+  "Sauteing",
+  "Braising",
+  "Slow Cooking",
   "Air Frying",
-  "Air Frying",
-  "No-Cooking"
-]
+  "No-Cooking",
+];
 
 const COOKING_TIME = [
   "Under 15 minutes",
@@ -116,7 +118,10 @@ export function FiltersModal({
 
   const categoryOptions = [
     { label: "Any category", value: "" },
-    ...categories.map((c) => ({ label: c, value: c })),
+    ...categories.map((c) => ({
+      label: c.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase()),
+      value: c,
+    })),
   ];
 
   return (

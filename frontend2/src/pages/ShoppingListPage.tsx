@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import {
   Trash2,
   Copy,
@@ -13,8 +14,11 @@ import {
   BookOpen,
   CheckSquare,
   Square,
+  Share2,
 } from "lucide-react";
 import { Button } from "../components/ui";
+import { useAuth } from "../auth/useAuth";
+import { ApiError, apiDelete, apiGet, apiPost, apiRequest } from "../lib/api";
 import { PLACEHOLDER_RECIPES } from "../features/browse/placeholderRecipes";
 
 interface ShoppingItem {
@@ -29,11 +33,26 @@ interface ShoppingItem {
 interface SavedList {
   id: string;
   name: string;
-  items: ShoppingItem[];
+  items?: ShoppingItem[];
+  item_count?: number;
+  share_token?: string;
+  fromBackend?: boolean;
 }
 
+interface RecipeSummary {
+  id: string;
+  title: string;
+  dish_category: string | null;
+  ingredients?: Array<{ name: string; quantity?: string | number; unit?: string }>;
+}
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function ShoppingListPage() {
-  // 1. Core shopping list state (persisted to localStorage)
+  const { user } = useAuth();
+
+  // 1. Core shopping list state (draft persisted to localStorage)
   const [items, setItems] = useState<ShoppingItem[]>(() => {
     const saved = localStorage.getItem("shopping_list_items");
     if (saved) {
@@ -43,43 +62,14 @@ export function ShoppingListPage() {
         console.error("Failed to parse shopping list items:", e);
       }
     }
-    return [
-      {
-        id: 1,
-        name: "Puff pastry sheet",
-        quantity: 1,
-        unit: "whole",
-        price: 150,
-        checked: false,
-      },
-      {
-        id: 2,
-        name: "Granulated sugar",
-        quantity: 1,
-        unit: "cup",
-        price: 50,
-        checked: false,
-      },
-      {
-        id: 3,
-        name: "Heavy cream",
-        quantity: 0.75,
-        unit: "cup",
-        price: 120,
-        checked: false,
-      },
-      {
-        id: 4,
-        name: "Unsalted butter",
-        quantity: 6,
-        unit: "tbsp",
-        price: 180,
-        checked: false,
-      },
-    ];
+    return [];
   });
 
-  // 2. Saved lists state (persisted to localStorage)
+  // Active backend list metadata (when loaded or saved while authenticated)
+  const [activeListId, setActiveListId] = useState<string | null>(null);
+  const [activeShareToken, setActiveShareToken] = useState<string | null>(null);
+
+  // 2. Saved lists state (from backend when authenticated, else localStorage)
   const [savedLists, setSavedLists] = useState<SavedList[]>(() => {
     const saved = localStorage.getItem("saved_shopping_lists");
     if (saved) {
@@ -97,6 +87,13 @@ export function ShoppingListPage() {
   const [showConfirmClear, setShowConfirmClear] = useState(false);
   const [expandedRecipeId, setExpandedRecipeId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [savingList, setSavingList] = useState(false);
+
+  // Backend recipes for ingredient import sidebar
+  const [apiRecipes, setApiRecipes] = useState<RecipeSummary[]>([]);
+  const [recipeIngredients, setRecipeIngredients] = useState<
+    Record<string, Array<{ name: string; quantity?: string | number; unit?: string }>>
+  >({});
 
   // 4. Custom item inputs
   const [customName, setCustomName] = useState("");
@@ -108,14 +105,72 @@ export function ShoppingListPage() {
   const [listName, setListName] = useState("");
   const [recipePage, setRecipePage] = useState(1);
 
-  // Sync to localStorage
+  // Sync draft to localStorage
   useEffect(() => {
     localStorage.setItem("shopping_list_items", JSON.stringify(items));
   }, [items]);
 
+  // Load saved shopping lists from backend when authenticated
   useEffect(() => {
-    localStorage.setItem("saved_shopping_lists", JSON.stringify(savedLists));
-  }, [savedLists]);
+    if (!user) return;
+    let cancelled = false;
+    apiGet<{
+      data: Array<{
+        id: string;
+        name: string | null;
+        item_count: number;
+        share_token: string;
+      }>;
+    }>("/shopping")
+      .then(({ data }) => {
+        if (cancelled) return;
+        setSavedLists(
+          data.map((l) => ({
+            id: l.id,
+            name: l.name || "Untitled list",
+            item_count: l.item_count,
+            share_token: l.share_token,
+            fromBackend: true,
+          })),
+        );
+      })
+      .catch(() => {
+        // Keep local lists if backend unreachable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) {
+      localStorage.setItem(
+        "saved_shopping_lists",
+        JSON.stringify(savedLists.filter((l) => !l.fromBackend)),
+      );
+    }
+  }, [savedLists, user]);
+
+  // Load recipes from backend for sidebar search/import
+  useEffect(() => {
+    let cancelled = false;
+    const path = searchQuery.trim() ? "/recipes/search" : "/recipes";
+    const query = searchQuery.trim()
+      ? { q: searchQuery.trim(), limit: 25 }
+      : { limit: 25 };
+
+    apiGet<{ data: RecipeSummary[] }>(path, query)
+      .then(({ data }) => {
+        if (!cancelled) setApiRecipes(data);
+      })
+      .catch(() => {
+        if (!cancelled) setApiRecipes([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [searchQuery]);
 
   // Toast handler helper
   const triggerToast = (msg: string) => {
@@ -125,23 +180,44 @@ export function ShoppingListPage() {
     }, 3000);
   };
 
-  // Helper to generate dynamic deterministic mock prices for recipe imports
+  // Helper to generate dynamic deterministic default prices for recipe imports
   const getMockPrice = (name: string): number => {
     let hash = 0;
     for (let i = 0; i < name.length; i++) {
       hash = name.charCodeAt(i) + ((hash << 5) - hash);
     }
-    const base = 40 + (Math.abs(hash) % 210); // Price ranges between 40 and 250 Ksh
-    return Math.round(base / 5) * 5; // Round to nearest 5 Ksh
+    const base = 40 + (Math.abs(hash) % 210);
+    return Math.round(base / 5) * 5;
   };
 
   // Shopping List logic
-  const toggleChecked = (id: string | number) => {
-    setItems(
-      items.map((item) =>
-        item.id === id ? { ...item, checked: !item.checked } : item,
+  const toggleChecked = async (id: string | number) => {
+    const idx = items.findIndex((item) => item.id === id);
+    if (idx === -1) return;
+    const target = items[idx];
+    const nextChecked = !target.checked;
+
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === id ? { ...item, checked: nextChecked } : item,
       ),
     );
+
+    if (user && activeListId && UUID_RE.test(activeListId)) {
+      try {
+        await apiRequest(
+          `/shopping/${activeListId}/${nextChecked ? "check" : "uncheck"}/${idx}`,
+          { method: "PATCH" },
+        );
+      } catch {
+        setItems((prev) =>
+          prev.map((item) =>
+            item.id === id ? { ...item, checked: target.checked } : item,
+          ),
+        );
+        triggerToast("Could not update item status on server.");
+      }
+    }
   };
 
   const updateQty = (id: string | number, newQty: number) => {
@@ -203,6 +279,8 @@ export function ShoppingListPage() {
   // List actions
   const handleClearList = () => {
     setItems([]);
+    setActiveListId(null);
+    setActiveShareToken(null);
     setShowConfirmClear(false);
     triggerToast("Shopping list cleared.");
   };
@@ -253,7 +331,7 @@ export function ShoppingListPage() {
   };
 
   // Saved list actions
-  const handleSaveCurrentList = (e: React.FormEvent) => {
+  const handleSaveCurrentList = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!listName.trim()) {
       triggerToast("Please enter a list name.");
@@ -261,6 +339,52 @@ export function ShoppingListPage() {
     }
     if (items.length === 0) {
       triggerToast("Your list is empty. Add items to save.");
+      return;
+    }
+
+    if (user) {
+      setSavingList(true);
+      try {
+        const { data } = await apiPost<{
+          data: {
+            id: string;
+            name: string;
+            item_count: number;
+            share_token: string;
+          };
+        }>("/shopping", {
+          name: listName.trim(),
+          items: items.map(({ name, quantity, unit, price, checked }) => ({
+            name,
+            quantity,
+            unit,
+            price,
+            checked,
+          })),
+        });
+        setActiveListId(data.id);
+        setActiveShareToken(data.share_token);
+        setSavedLists((prev) => [
+          {
+            id: data.id,
+            name: data.name || listName.trim(),
+            item_count: data.item_count,
+            share_token: data.share_token,
+            fromBackend: true,
+          },
+          ...prev,
+        ]);
+        setListName("");
+        triggerToast(`List "${data.name || listName.trim()}" saved to your account!`);
+      } catch (err) {
+        triggerToast(
+          err instanceof ApiError
+            ? err.message
+            : "Could not save list to server.",
+        );
+      } finally {
+        setSavingList(false);
+      }
       return;
     }
 
@@ -272,26 +396,116 @@ export function ShoppingListPage() {
 
     setSavedLists([newList, ...savedLists]);
     setListName("");
-    triggerToast(`List "${newList.name}" saved successfully!`);
+    triggerToast(`List "${newList.name}" saved locally!`);
   };
 
-  const handleLoadSavedList = (list: SavedList) => {
-    setItems(list.items);
-    triggerToast(`Loaded shopping list "${list.name}"!`);
+  const handleLoadSavedList = async (list: SavedList) => {
+    if (list.fromBackend && UUID_RE.test(list.id)) {
+      try {
+        const { data } = await apiGet<{
+          data: {
+            id: string;
+            name: string;
+            share_token: string;
+            checked_ids: number[] | null;
+            items: Array<{
+              name?: string;
+              quantity?: number | string;
+              unit?: string;
+              price?: number;
+              checked?: boolean;
+            }>;
+          };
+        }>(`/shopping/${list.id}`);
+        const checkedSet = new Set(data.checked_ids ?? []);
+        setItems(
+          (data.items ?? []).map((item, idx) => ({
+            id: `${data.id}-${idx}`,
+            name: String(item.name ?? "Item"),
+            quantity: Number(item.quantity) || 1,
+            unit: item.unit || "whole",
+            price:
+              typeof item.price === "number"
+                ? item.price
+                : getMockPrice(String(item.name ?? "")),
+            checked: Boolean(item.checked) || checkedSet.has(idx),
+          })),
+        );
+        setActiveListId(data.id);
+        setActiveShareToken(data.share_token);
+        triggerToast(`Loaded shopping list "${data.name}"!`);
+      } catch {
+        triggerToast("Could not load shopping list from server.");
+      }
+      return;
+    }
+
+    if (list.items) {
+      setItems(list.items);
+      setActiveListId(null);
+      setActiveShareToken(null);
+      triggerToast(`Loaded shopping list "${list.name}"!`);
+    }
   };
 
-  const handleDeleteSavedList = (id: string) => {
-    setSavedLists(savedLists.filter((list) => list.id !== id));
+  const handleDeleteSavedList = async (list: SavedList) => {
+    if (list.fromBackend && UUID_RE.test(list.id)) {
+      try {
+        await apiDelete(`/shopping/${list.id}`);
+        if (activeListId === list.id) {
+          setActiveListId(null);
+          setActiveShareToken(null);
+        }
+        setSavedLists((prev) => prev.filter((l) => l.id !== list.id));
+        triggerToast("Saved list deleted.");
+      } catch {
+        triggerToast("Could not delete saved list.");
+      }
+      return;
+    }
+    setSavedLists(savedLists.filter((l) => l.id !== list.id));
     triggerToast("Saved list deleted.");
+  };
+
+  const toggleExpandRecipe = async (recipe: RecipeSummary) => {
+    if (expandedRecipeId === recipe.id) {
+      setExpandedRecipeId(null);
+      return;
+    }
+    setExpandedRecipeId(recipe.id);
+    if (
+      !recipe.ingredients &&
+      !recipeIngredients[recipe.id] &&
+      UUID_RE.test(recipe.id)
+    ) {
+      try {
+        const { data } = await apiGet<{
+          data: {
+            ingredients?: Array<{
+              name: string;
+              quantity?: string | number;
+              unit?: string;
+            }>;
+          };
+        }>(`/recipes/${recipe.id}`);
+        setRecipeIngredients((prev) => ({
+          ...prev,
+          [recipe.id]: data.ingredients ?? [],
+        }));
+      } catch {
+        setRecipeIngredients((prev) => ({ ...prev, [recipe.id]: [] }));
+      }
+    }
   };
 
   const importRecipeIngredients = (
     recipeTitle: string,
-    recipeIngredients: { name: string; quantity?: number; unit?: string }[],
+    ingredients: { name: string; quantity?: string | number; unit?: string }[],
   ) => {
     const newItems: ShoppingItem[] = [...items];
 
-    recipeIngredients.forEach((ing) => {
+    ingredients.forEach((ing) => {
+      const parsedQty = Number(ing.quantity) || 1;
       const match = newItems.findIndex(
         (item) =>
           item.name.trim().toLowerCase() === ing.name.trim().toLowerCase(),
@@ -301,13 +515,13 @@ export function ShoppingListPage() {
         const { quantity } = newItems[match];
         newItems[match] = {
           ...newItems[match],
-          quantity: parseFloat((quantity + (ing.quantity || 1)).toFixed(2)),
+          quantity: parseFloat((quantity + parsedQty).toFixed(2)),
         };
       } else {
         newItems.push({
-          id: `imported-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+          id: `imported-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           name: ing.name,
-          quantity: ing.quantity || 1,
+          quantity: parsedQty,
           unit: ing.unit || "whole",
           price: getMockPrice(ing.name),
           checked: false,
@@ -319,17 +533,24 @@ export function ShoppingListPage() {
     triggerToast(`Added ingredients from "${recipeTitle}" to list.`);
   };
 
-  // Standard recipes
-  const allRecipes = PLACEHOLDER_RECIPES.map((r) => ({
-    ...r,
-    isCustom: false,
-  }));
+  const recipePool: RecipeSummary[] =
+    apiRecipes.length > 0
+      ? apiRecipes
+      : PLACEHOLDER_RECIPES.map((r) => ({
+          id: r.id,
+          title: r.title,
+          dish_category: r.dish_category,
+          ingredients: r.ingredients,
+        }));
 
-  const filteredRecipes = allRecipes.filter((r) =>
-    r.title.toLowerCase().includes(searchQuery.toLowerCase()),
-  );
+  const filteredRecipes =
+    apiRecipes.length > 0
+      ? recipePool
+      : recipePool.filter((r) =>
+          r.title.toLowerCase().includes(searchQuery.toLowerCase()),
+        );
 
-  const totalPages = Math.ceil(filteredRecipes.length / 5);
+  const totalPages = Math.max(1, Math.ceil(filteredRecipes.length / 5));
   const paginatedRecipes = filteredRecipes.slice(
     (recipePage - 1) * 5,
     recipePage * 5,
@@ -352,7 +573,7 @@ export function ShoppingListPage() {
 
   return (
     <main className="page font-sans text-ink">
-      {/* Toast Notification (live region stays mounted so it is announced) */}
+      {/* Toast Notification */}
       <div role="status" className="fixed right-4 top-6 z-50 max-w-[calc(100vw-2rem)]">
         {toastMsg && (
           <div className="flex items-center gap-2 rounded-2xl bg-ink px-4 py-3 text-canvas shadow-lg">
@@ -373,6 +594,15 @@ export function ShoppingListPage() {
 
         {items.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
+            {activeShareToken && (
+              <Link
+                to={`/shopping/shared/${activeShareToken}`}
+                className="inline-flex items-center gap-1.5 rounded-full bg-caramel/10 px-4 py-2 text-xs font-semibold text-caramel hover:bg-caramel/20"
+              >
+                <Share2 size={14} />
+                Open shared link
+              </Link>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -454,7 +684,7 @@ export function ShoppingListPage() {
                       role="checkbox"
                       aria-checked={item.checked}
                       aria-label={item.name}
-                      onClick={() => toggleChecked(item.id)}
+                      onClick={() => void toggleChecked(item.id)}
                       className={`${iconButton} col-start-1 row-start-1 w-8 hover:text-caramel`}
                     >
                       {item.checked ? (
@@ -610,13 +840,15 @@ export function ShoppingListPage() {
                 </dl>
               </div>
 
-              <form onSubmit={handleSaveCurrentList} className="card">
+              <form onSubmit={(e) => void handleSaveCurrentList(e)} className="card">
                 <div className="mb-2 flex items-center gap-2">
                   <Save size={16} className="text-caramel" />
                   <h2 className="font-display text-lg font-bold">Save Current List</h2>
                 </div>
                 <p className="mb-4 text-xs text-subtle">
-                  Save your active shopping list items to this browser.
+                  {user
+                    ? "Save your shopping list to your account and get a shareable link."
+                    : "Save your active shopping list items to this browser."}
                 </p>
                 <label>
                   <span className={fieldLabel}>List name</span>
@@ -632,10 +864,10 @@ export function ShoppingListPage() {
                   type="submit"
                   variant="primary"
                   fullWidth
-                  disabled={!listName.trim()}
+                  disabled={!listName.trim() || savingList}
                   className="mt-3"
                 >
-                  Save List
+                  {savingList ? "Saving…" : "Save List"}
                 </Button>
               </form>
             </>
@@ -648,30 +880,33 @@ export function ShoppingListPage() {
                 <h2 className="font-display text-lg font-bold">Saved Lists</h2>
               </div>
               <ul className="max-h-[300px] space-y-2 overflow-y-auto">
-                {savedLists.map((list) => (
-                  <li
-                    key={list.id}
-                    className="flex items-center justify-between gap-2 rounded-2xl bg-surface p-3"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <h3 className="truncate text-xs font-bold">{list.name}</h3>
-                      <p className="mt-0.5 text-[10px] text-subtle">
-                        {list.items.length} {list.items.length === 1 ? "item" : "items"}
-                      </p>
-                    </div>
-                    <Button variant="ghost" size="sm" onClick={() => handleLoadSavedList(list)}>
-                      Load
-                    </Button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteSavedList(list.id)}
-                      className={`${iconButton} hover:text-red-500`}
-                      aria-label={`Delete ${list.name}`}
+                {savedLists.map((list) => {
+                  const count = list.item_count ?? list.items?.length ?? 0;
+                  return (
+                    <li
+                      key={list.id}
+                      className="flex items-center justify-between gap-2 rounded-2xl bg-surface p-3"
                     >
-                      <Trash2 size={13} />
-                    </button>
-                  </li>
-                ))}
+                      <div className="min-w-0 flex-1">
+                        <h3 className="truncate text-xs font-bold">{list.name}</h3>
+                        <p className="mt-0.5 text-[10px] text-subtle">
+                          {count} {count === 1 ? "item" : "items"}
+                        </p>
+                      </div>
+                      <Button variant="ghost" size="sm" onClick={() => void handleLoadSavedList(list)}>
+                        Load
+                      </Button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteSavedList(list)}
+                        className={`${iconButton} hover:text-red-500`}
+                        aria-label={`Delete ${list.name}`}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
@@ -707,18 +942,19 @@ export function ShoppingListPage() {
                 paginatedRecipes.map((recipe) => {
                   const isExpanded = expandedRecipeId === recipe.id;
                   const Chevron = isExpanded ? ChevronUp : ChevronDown;
+                  const ings = recipe.ingredients ?? recipeIngredients[recipe.id];
                   return (
                     <div key={recipe.id} className="rounded-2xl bg-surface">
                       <button
                         type="button"
                         aria-expanded={isExpanded}
-                        onClick={() => setExpandedRecipeId(isExpanded ? null : recipe.id)}
+                        onClick={() => void toggleExpandRecipe(recipe)}
                         className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-2xl p-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-caramel"
                       >
                         <span className="min-w-0">
                           <span className="block truncate text-xs font-bold">{recipe.title}</span>
                           <span className="mt-0.5 block text-[10px] capitalize text-subtle">
-                            {recipe.dish_category.replace("_", " ")}
+                            {(recipe.dish_category ?? "recipe").replace(/_/g, " ")}
                           </span>
                         </span>
                         <Chevron size={14} className="shrink-0 text-subtle" />
@@ -726,10 +962,12 @@ export function ShoppingListPage() {
 
                       {isExpanded && (
                         <div className="px-3 pb-3 text-[11px]">
-                          {recipe.ingredients?.length ? (
+                          {!ings ? (
+                            <p className="italic text-muted">Loading ingredients…</p>
+                          ) : ings.length > 0 ? (
                             <>
                               <ul className="mb-3 space-y-1">
-                                {recipe.ingredients.map((ing, i) => (
+                                {ings.map((ing, i) => (
                                   <li key={i} className="flex justify-between gap-3 text-muted">
                                     <span>{ing.name}</span>
                                     <span className="shrink-0 tabular-nums text-subtle">
@@ -743,7 +981,7 @@ export function ShoppingListPage() {
                                 size="sm"
                                 fullWidth
                                 onClick={() =>
-                                  importRecipeIngredients(recipe.title, recipe.ingredients!)
+                                  importRecipeIngredients(recipe.title, ings)
                                 }
                               >
                                 Add Ingredients to List

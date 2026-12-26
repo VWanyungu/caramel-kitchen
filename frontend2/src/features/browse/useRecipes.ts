@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { apiGet } from "../../lib/api";
-import { PLACEHOLDER_RECIPES } from "./placeholderRecipes";
+import { apiGet, ApiError } from "../../lib/api";
+import { tokenStorage } from "../../lib/tokenStorage";
 import {
   EMPTY_FILTERS,
   hasActiveFilters,
@@ -9,95 +9,167 @@ import {
 } from "./types";
 
 type Status = "loading" | "success" | "error";
+export type BrowseTab =
+  | "recipes"
+  | "categories"
+  | "trending"
+  | "new"
+  | "for_you"
+  | "saved";
 
 interface RecipesResponse {
   data: RecipeCard[];
-  meta?: { after_id?: string | null; offset?: number };
+  meta?: { after_id?: string | null; offset?: number; count?: number };
+}
+
+interface FeedResponse {
+  data: {
+    for_you: RecipeCard[];
+    trending?: RecipeCard[];
+  };
+}
+
+interface SavedRecipeRow {
+  saved_at: string;
+  recipe: RecipeCard;
 }
 
 const PAGE_SIZE = 20;
 
+const CUISINE_ALIASES: Record<string, string[]> = {
+  kenyan: ["kenyan", "coastal", "central", "western", "nyanza", "rift_valley"],
+  "east african": ["east_african", "east_african_inspired", "kenyan"],
+  east_african: ["east_african", "east_african_inspired"],
+  african: [
+    "kenyan",
+    "east_african",
+    "east_african_inspired",
+    "west_african",
+  ],
+  indian: ["south_asian", "south_asian_inspired", "indian"],
+  italian: ["italian", "mediterranean_inspired"],
+  chinese: ["asian_inspired", "chinese"],
+  japanese: ["asian_inspired", "japanese"],
+  korean: ["asian_inspired", "korean"],
+  thai: ["thai_inspired", "thai"],
+  mexican: ["mexican", "mexican_inspired"],
+  "other international cuisines": [
+    "international",
+    "french_inspired",
+    "greek",
+    "spanish_inspired",
+    "american_inspired",
+    "middle_eastern_inspired",
+    "tropical_inspired",
+  ],
+};
+
+const COURSE_ALIASES: Record<string, string> = {
+  "starter/appetizer": "appetizer",
+  "main course": "main",
+  "side dish": "side",
+  dessert: "dessert",
+  snack: "snack",
+};
+
+const MEAL_ALIASES: Record<string, string> = {
+  breakfast: "breakfast",
+  lunch: "lunch",
+  dinner: "dinner",
+  "tea time": "snack",
+  snack: "snack",
+};
+
+const METHOD_ALIASES: Record<string, string> = {
+  boiling: "boiling",
+  frying: "frying",
+  baking: "baking",
+  grilling: "grilling",
+  roasting: "roasting",
+  steaming: "steaming",
+  "air frying": "air_frying",
+  "no-cooking": "no_cook",
+};
+
+function normalizeDietary(flag: string): string {
+  return flag.trim().toLowerCase().replace(/[-\s]+/g, "_");
+}
+
+function normalizeCuisines(cuisines: string[]): string[] {
+  const out = new Set<string>();
+  for (const item of cuisines) {
+    const key = item.trim().toLowerCase();
+    const mapped = CUISINE_ALIASES[key];
+    if (mapped) {
+      mapped.forEach((m) => out.add(m));
+    } else if (key) {
+      out.add(key.replace(/[-\s]+/g, "_"));
+    }
+  }
+  return Array.from(out);
+}
+
+function resolveTimeBounds(filters: RecipeFilters) {
+  let minTime = filters.minTime;
+  let maxTime = filters.maxTime;
+
+  for (const bucket of filters.cookingTimes) {
+    if (bucket === "Under 15 minutes") {
+      maxTime = maxTime !== undefined ? Math.min(maxTime, 15) : 15;
+    } else if (bucket === "15–30 minutes") {
+      minTime = minTime !== undefined ? Math.min(minTime, 15) : 15;
+      maxTime = maxTime !== undefined ? Math.max(maxTime, 30) : 30;
+    } else if (bucket === "30–60 minutes") {
+      minTime = minTime !== undefined ? Math.min(minTime, 30) : 30;
+      maxTime = maxTime !== undefined ? Math.max(maxTime, 60) : 60;
+    } else if (bucket === "60+ minutes") {
+      minTime = minTime !== undefined ? Math.min(minTime, 60) : 60;
+    }
+  }
+
+  return { minTime, maxTime };
+}
+
 function buildFilterQuery(filters: RecipeFilters) {
+  const cuisines = normalizeCuisines(filters.cuisine);
+  const dietary = filters.dietary.map(normalizeDietary).filter(Boolean);
+  const tastes = filters.tastes.map((t) => t.trim().toLowerCase()).filter(Boolean);
+  const firstCourse = filters.courses[0]
+    ? COURSE_ALIASES[filters.courses[0].toLowerCase()] ??
+      filters.courses[0].toLowerCase()
+    : undefined;
+  const firstMeal = filters.meals[0]
+    ? MEAL_ALIASES[filters.meals[0].toLowerCase()] ??
+      filters.meals[0].toLowerCase()
+    : undefined;
+  const firstMethod = filters.cookingMethods[0]
+    ? METHOD_ALIASES[filters.cookingMethods[0].toLowerCase()] ??
+      filters.cookingMethods[0].toLowerCase().replace(/[-\s]+/g, "_")
+    : undefined;
+  const { minTime, maxTime } = resolveTimeBounds(filters);
+
   return {
     category: filters.category || undefined,
-    cuisine: filters.cuisine.length ? filters.cuisine.join(",") : undefined,
+    cuisine: cuisines.length ? cuisines.join(",") : undefined,
     difficulty: filters.difficulty || undefined,
-    dietary: filters.dietary.length ? filters.dietary.join(",") : undefined,
-    min_time: filters.minTime,
-    max_time: filters.maxTime,
+    dietary: dietary.length ? dietary.join(",") : undefined,
+    course: firstCourse,
+    meal: firstMeal,
+    cooking_method: firstMethod,
+    taste: tastes.length ? tastes.join(",") : undefined,
+    min_time: minTime,
+    max_time: maxTime,
+    access_level: filters.accessLevel || undefined,
   };
 }
 
-function filterPlaceholderRecipes(
-  recipes: RecipeCard[],
-  filters: RecipeFilters,
-): RecipeCard[] {
-  return recipes.filter((r) => {
-    if (filters.q.trim()) {
-      const q = filters.q.trim().toLowerCase();
-      const matchTitle = r.title.toLowerCase().includes(q);
-      const matchCat = r.dish_category.toLowerCase().includes(q);
-      const matchCuisine = r.cuisine_origin.some((c) =>
-        c.toLowerCase().includes(q),
-      );
-      const matchTags = r.taste_tags.some((t) => t.toLowerCase().includes(q));
-      if (!matchTitle && !matchCat && !matchCuisine && !matchTags) return false;
-    }
-    if (filters.category && r.dish_category !== filters.category) {
-      return false;
-    }
-    if (filters.difficulty && r.difficulty !== filters.difficulty) {
-      return false;
-    }
-    if (filters.maxTime !== undefined && r.total_time_mins > filters.maxTime) {
-      return false;
-    }
-    if (filters.minTime !== undefined && r.total_time_mins < filters.minTime) {
-      return false;
-    }
-    if (filters.cuisine.length > 0) {
-      const kenyanOrigins = [
-        "coastal",
-        "central",
-        "western",
-        "nyanza",
-        "rift_valley",
-        "kenyan",
-        "east_african",
-        "east african",
-      ];
-      const hasCuisine = filters.cuisine.some((c) => {
-        const cLower = c.toLowerCase();
-        if (cLower === "kenyan" || cLower === "east african") {
-          return r.cuisine_origin.some((co) =>
-            kenyanOrigins.includes(co.toLowerCase()),
-          );
-        }
-        return r.cuisine_origin.some((co) => co.toLowerCase() === cLower);
-      });
-      if (!hasCuisine) return false;
-    }
-    if (filters.dietary.length > 0) {
-      const hasDietary = filters.dietary.some((d) => {
-        if (d === "budget_friendly") {
-          return (
-            r.difficulty === "beginner" ||
-            r.total_time_mins <= 45 ||
-            r.dietary_flags.includes("budget_friendly")
-          );
-        }
-        return r.dietary_flags.includes(d);
-      });
-      if (!hasDietary) return false;
-    }
-    return true;
-  });
-}
-
-export function useRecipes(filters: RecipeFilters = EMPTY_FILTERS) {
+export function useRecipes(
+  filters: RecipeFilters = EMPTY_FILTERS,
+  activeTab: BrowseTab = "recipes",
+) {
   const [recipes, setRecipes] = useState<RecipeCard[]>([]);
   const [status, setStatus] = useState<Status>("loading");
-  const [afterId, setAfterId] = useState<string | null>(null);
+  const [authRequired, setAuthRequired] = useState(false);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
 
@@ -106,122 +178,163 @@ export function useRecipes(filters: RecipeFilters = EMPTY_FILTERS) {
   const filterKey = JSON.stringify(filters);
 
   useEffect(() => {
+    if (activeTab === "categories") return;
+
     let cancelled = false;
-    setStatus("loading");
-    setRecipes([]);
-    setAfterId(null);
-    setOffset(0);
+    const reset = () => {
+      setStatus("loading");
+      setAuthRequired(false);
+      setRecipes([]);
+      setOffset(0);
+      setHasMore(false);
+    };
+    reset();
 
     async function fetchInitial() {
       try {
-        // let data: RecipeCard[];
-        // let meta: RecipesResponse["meta"];
+        const filterQuery = buildFilterQuery(filters);
 
-        if (isSearch) {
-          // const res = await apiGet<RecipesResponse>(
-          //   "/recipes/search",
-          //   {
-          //     q: filters.q.trim(),
-          //     ...buildFilterQuery(filters),
-          //     limit: PAGE_SIZE,
-          //     offset: 0,
-          //   },
-          //   { auth: false },
-          // );
-          // data = res.data;
-          // meta = res.meta;
-        } else if (isFiltered) {
-          // const res = await apiGet<RecipesResponse>(
-          //   "/recipes",
-          //   { ...buildFilterQuery(filters), limit: PAGE_SIZE },
-          //   { auth: false },
-          // );
-          // data = res.data;
-          // meta = res.meta;
-        } else {
-          // const res = await apiGet<RecipesResponse>(
-          //   "/recipes/trending",
-          //   { limit: PAGE_SIZE },
-          //   { auth: false },
-          // );
-          // data = res.data;
-          // meta = undefined;
-        }
-
-        if (cancelled) return;
-
-        // TEST-ONLY: fall back to placeholder data when the backend has
-        // nothing to return (e.g. unseeded dev DB), so the grid can still
-        // be reviewed. Remove once the backend is reliably seeded.
-        setRecipes(filterPlaceholderRecipes(PLACEHOLDER_RECIPES, filters));
-        setHasMore(false);
-        setStatus("success");
-        return;
-
-        /*
-        if (data.length === 0) {
-          setRecipes(PLACEHOLDER_RECIPES);
+        if (activeTab === "saved") {
+          if (!tokenStorage.getAccessToken()) {
+            if (!cancelled) {
+              setAuthRequired(true);
+              setStatus("success");
+            }
+            return;
+          }
+          const res = await apiGet<{ data: SavedRecipeRow[] }>("/me/saved", {
+            limit: 50,
+          });
+          if (cancelled) return;
+          const unique = [
+            ...new Map(
+              res.data.map((row) => [row.recipe.id, row.recipe]),
+            ).values(),
+          ];
+          setRecipes(unique);
           setHasMore(false);
           setStatus("success");
           return;
         }
 
-        setRecipes(data);
-        if (isSearch) {
-          setOffset(data.length);
-          setHasMore(data.length === PAGE_SIZE);
-        } else if (isFiltered) {
-          setAfterId(meta?.after_id ?? null);
-          setHasMore(Boolean(meta?.after_id) && data.length === PAGE_SIZE);
-        } else {
-          setHasMore(false);
+        if (activeTab === "for_you" && !isSearch && !isFiltered) {
+          if (tokenStorage.getAccessToken()) {
+            try {
+              const res = await apiGet<FeedResponse>("/feed/for-you", {
+                limit: PAGE_SIZE,
+              });
+              if (cancelled) return;
+              const items = res.data?.for_you ?? [];
+              if (items.length > 0) {
+                setRecipes(items);
+                setOffset(items.length);
+                setHasMore(false);
+                setStatus("success");
+                return;
+              }
+            } catch (e) {
+              if (!(e instanceof ApiError && e.status === 401)) throw e;
+            }
+          }
         }
+
+        if (activeTab === "trending" && !isSearch && !isFiltered) {
+          const res = await apiGet<RecipesResponse>("/recipes/trending", {
+            limit: PAGE_SIZE,
+          });
+          if (cancelled) return;
+          if (res.data.length > 0) {
+            setRecipes(res.data);
+            setOffset(res.data.length);
+            setHasMore(false);
+            setStatus("success");
+            return;
+          }
+          // Fall back to engagement-sorted live recipes when no recipe was published in the last 7 days.
+          const fallbackRes = await apiGet<RecipesResponse>("/recipes", {
+            limit: PAGE_SIZE,
+            offset: 0,
+          });
+          if (cancelled) return;
+          setRecipes(fallbackRes.data);
+          setOffset(fallbackRes.data.length);
+          setHasMore(fallbackRes.data.length === PAGE_SIZE);
+          setStatus("success");
+          return;
+        }
+
+        if (isSearch) {
+          const res = await apiGet<RecipesResponse>("/recipes/search", {
+            q: filters.q.trim(),
+            ...filterQuery,
+            limit: PAGE_SIZE,
+            offset: 0,
+          });
+          if (cancelled) return;
+          setRecipes(res.data);
+          setOffset(res.data.length);
+          setHasMore(res.data.length === PAGE_SIZE);
+          setStatus("success");
+          return;
+        }
+
+        const res = await apiGet<RecipesResponse>("/recipes", {
+          ...filterQuery,
+          ...(activeTab === "new" ? { sort: "newest" } : {}),
+          limit: PAGE_SIZE,
+          offset: 0,
+        });
+        if (cancelled) return;
+        setRecipes(res.data);
+        setOffset(res.data.length);
+        setHasMore(res.data.length === PAGE_SIZE);
         setStatus("success");
-        */
-      } catch {
-        if (!cancelled) setStatus("error");
+      } catch (e) {
+        if (cancelled) return;
+        if (e instanceof ApiError && e.status === 401 && activeTab === "saved") {
+          setAuthRequired(true);
+          setStatus("success");
+          return;
+        }
+        setStatus("error");
       }
     }
 
-    fetchInitial();
+    void fetchInitial();
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterKey]);
+  }, [filterKey, activeTab]);
 
   const loadMore = async () => {
     try {
+      const filterQuery = buildFilterQuery(filters);
       if (isSearch) {
-        const res = await apiGet<RecipesResponse>(
-          "/recipes/search",
-          {
-            q: filters.q.trim(),
-            ...buildFilterQuery(filters),
-            limit: PAGE_SIZE,
-            offset,
-          },
-          { auth: false },
-        );
+        const res = await apiGet<RecipesResponse>("/recipes/search", {
+          q: filters.q.trim(),
+          ...filterQuery,
+          limit: PAGE_SIZE,
+          offset,
+        });
         setRecipes((prev) => [...prev, ...res.data]);
         setOffset((prev) => prev + res.data.length);
         setHasMore(res.data.length === PAGE_SIZE);
-      } else if (isFiltered && afterId) {
-        const res = await apiGet<RecipesResponse>(
-          "/recipes",
-          { ...buildFilterQuery(filters), limit: PAGE_SIZE, after_id: afterId },
-          { auth: false },
-        );
+      } else {
+        const res = await apiGet<RecipesResponse>("/recipes", {
+          ...filterQuery,
+          ...(activeTab === "new" ? { sort: "newest" } : {}),
+          limit: PAGE_SIZE,
+          offset,
+        });
         setRecipes((prev) => [...prev, ...res.data]);
-        setAfterId(res.meta?.after_id ?? null);
-        setHasMore(
-          Boolean(res.meta?.after_id) && res.data.length === PAGE_SIZE,
-        );
+        setOffset((prev) => prev + res.data.length);
+        setHasMore(res.data.length === PAGE_SIZE);
       }
     } catch {
       setHasMore(false);
     }
   };
 
-  return { recipes, status, hasMore, loadMore };
+  return { recipes, status, authRequired, hasMore, loadMore };
 }

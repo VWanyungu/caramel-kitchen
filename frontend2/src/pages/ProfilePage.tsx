@@ -14,7 +14,7 @@ import { getSavedVideos, subscribeToSavedVideos, toggleSaveVideo } from "../lib/
 import { MOCK_COLLECTIONS } from "./collections/mockData";
 import { ShoppingListPage } from "./ShoppingListPage";
 import { usePremiumModal } from "../context/PremiumModalContext";
-import { ApiError, apiGet, apiPut } from "../lib/api";
+import { ApiError, apiDelete, apiGet, apiPut } from "../lib/api";
 
 type ProfileTab =
   | "recipes"
@@ -188,23 +188,98 @@ export function ProfilePage() {
   return <Profile key={user.id} user={user} />;
 }
 
+interface BackendSavedCollection {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  cover_image_url: string | null;
+  is_public: boolean;
+  is_curated: boolean;
+  is_premium: boolean;
+  is_seasonal: boolean;
+  season_name?: string;
+  save_count: number;
+  is_saved?: boolean;
+  total_items?: number;
+}
+
+interface BackendSavedVideo {
+  id: string;
+  title: string;
+  description: string | null;
+  category: string;
+  thumbnail_url: string | null;
+  video_embed_url?: string | null;
+  youtube_video_id?: string | null;
+  duration_secs?: number | null;
+  view_count?: number;
+  is_premium?: boolean;
+  created_at?: string;
+}
+
 function Profile({ user }: { user: AuthUser }) {
+  const { refreshUser } = useAuth();
   const { isPremium, openPremiumModal } = usePremiumModal();
   // The tab lives in the URL so /shopping-list and /cart can link straight to it.
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = (searchParams.get("tab") ?? "recipes") as ProfileTab;
   const setActiveTab = (tab: ProfileTab) => setSearchParams({ tab }, { replace: true });
 
+  const apiSavedCols = useLoad<BackendSavedCollection[]>("/me/collections/saved?limit=50");
+  const apiSavedVids = useLoad<BackendSavedVideo[]>("/me/videos/saved?limit=50");
+
   const [savedCollectionIds, setSavedCollectionIds] = useState(getSavedCollectionIds);
   useEffect(() => subscribeToSavedCollections(() => setSavedCollectionIds(getSavedCollectionIds())), []);
-  const savedCollections = MOCK_COLLECTIONS.filter((c) => savedCollectionIds.includes(c.id));
+  const localSavedCollections = MOCK_COLLECTIONS.filter((c) => savedCollectionIds.includes(c.id));
+  const savedCollections = [
+    ...(apiSavedCols.data ?? []).map((c) => ({
+      id: c.id,
+      name: c.name,
+      slug: c.slug,
+      description: c.description ?? "",
+      cover_image_url: c.cover_image_url ?? "/hero.jpg",
+      is_public: c.is_public,
+      is_curated: c.is_curated,
+      is_premium: c.is_premium,
+      is_seasonal: c.is_seasonal,
+      season_name: c.season_name,
+      save_count: c.save_count,
+      is_saved: true,
+      total_items: c.total_items,
+    })),
+    ...localSavedCollections,
+  ];
 
-  const [savedVideos, setSavedVideos] = useState<SofiaVideo[]>(getSavedVideos);
+  const [savedVideosLocal, setSavedVideosLocal] = useState<SofiaVideo[]>(getSavedVideos);
   const [activeVideoModal, setActiveVideoModal] = useState<SofiaVideo | null>(null);
-  useEffect(() => subscribeToSavedVideos(() => setSavedVideos(getSavedVideos())), []);
-  const handleRemoveSavedVideo = (videoId: string, e: React.MouseEvent) => {
+  useEffect(() => subscribeToSavedVideos(() => setSavedVideosLocal(getSavedVideos())), []);
+  const savedVideos: SofiaVideo[] = [
+    ...(apiSavedVids.data ?? []).map((v) => ({
+      id: v.id,
+      title: v.title,
+      description: v.description ?? "",
+      category: v.category.replace(/_/g, " "),
+      youtubeId: v.youtube_video_id ?? "",
+      thumbnailUrl: v.thumbnail_url ?? "/hero.jpg",
+      duration: v.duration_secs ? `${Math.max(1, Math.round(v.duration_secs / 60))} min` : "Video",
+      channelName: "Chef Sofia",
+      channelAvatar: "https://images.unsplash.com/photo-1577219491135-ce391730fb2c?auto=format&fit=crop&q=80&w=200",
+      views: `${v.view_count ?? 0} views`,
+      uploadedAt: v.created_at ? formatDate(v.created_at) : "Recently",
+      level: (v.is_premium ? "Advanced" : "Beginner") as SofiaVideo["level"],
+      tags: [],
+    })),
+    ...savedVideosLocal,
+  ];
+  const handleRemoveSavedVideo = async (videoId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    toggleSaveVideo(videoId);
+    if (/^[0-9a-f-]{36}$/i.test(videoId)) {
+      await apiDelete(`/videos/${videoId}/save`).catch(() => {});
+      apiSavedVids.retry();
+    } else {
+      toggleSaveVideo(videoId);
+    }
     setActiveVideoModal(null);
   };
 
@@ -244,6 +319,7 @@ function Profile({ user }: { user: AuthUser }) {
     try {
       await apiPut("/me", next);
       setEdited(next);
+      await refreshUser().catch(() => {});
       setFormStatus({ ok: "Profile saved." });
     } catch (error) {
       setFormStatus({ error: errorText(error) });

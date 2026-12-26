@@ -151,9 +151,15 @@ defmodule CaramelKitchenWeb.InteractionController do
             saved_at: i.inserted_at,
             recipe: %{
               id: i.recipe.id,
+              slug: i.recipe.slug,
               title: i.recipe.title,
               thumbnail_url: i.recipe.thumbnail_url,
-              taste_tags: i.recipe.taste_tags
+              taste_tags: i.recipe.taste_tags,
+              total_time_mins: i.recipe.total_time_mins,
+              avg_rating: i.recipe.avg_rating,
+              cost: i.recipe.cost,
+              is_special: i.recipe.is_special,
+              is_premium: i.recipe.is_premium
             }
           }
         end)

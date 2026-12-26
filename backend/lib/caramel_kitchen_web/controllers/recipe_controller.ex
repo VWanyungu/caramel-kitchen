@@ -33,6 +33,7 @@ defmodule CaramelKitchenWeb.RecipeController do
   def index(conn, params) do
     filters = parse_filters(params)
     limit = parse_int(params["limit"], 20) |> min(50)
+    offset = parse_int(params["offset"], 0) |> max(0)
     after_id = params["after_id"]
 
     user = conn.assigns[:current_user]
@@ -41,6 +42,7 @@ defmodule CaramelKitchenWeb.RecipeController do
       if user do
         Recipes.personalised_feed(user,
           limit: limit,
+          offset: offset,
           after_id: after_id,
           filters: filters
         )
@@ -50,12 +52,18 @@ defmodule CaramelKitchenWeb.RecipeController do
       else
         Recipes.list_by_category(filters[:category] || "all",
           limit: limit,
+          offset: offset,
           filters: filters
         )
         |> Enum.map(&render_recipe_card(&1, %{current_user: nil}))
       end
 
-    json(conn, %{data: recipes, meta: %{count: length(recipes), after_id: after_id}})
+    next_after_id = if length(recipes) == limit, do: List.last(recipes).id, else: nil
+
+    json(conn, %{
+      data: recipes,
+      meta: %{count: length(recipes), offset: offset, after_id: next_after_id}
+    })
   end
 
   # GET /api/v1/recipes/trending

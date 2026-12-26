@@ -35,6 +35,7 @@ export function SearchFilterBar({
   onActiveTabChange,
 }: SearchFilterBarProps) {
   const [draft, setDraft] = useState(query);
+  const [prevFiltersQ, setPrevFiltersQ] = useState(filters.q);
 
   useEffect(() => {
     const timeout = setTimeout(() => onQueryChange(draft), 300);
@@ -43,9 +44,10 @@ export function SearchFilterBar({
   }, [draft]);
 
   // Sync draft query when filters.q changes externally (e.g. on clear all)
-  useEffect(() => {
+  if (filters.q !== prevFiltersQ) {
+    setPrevFiltersQ(filters.q);
     setDraft(filters.q);
-  }, [filters.q]);
+  }
 
   // Build active filter chips for display
   const activeChips: { key: string; label: string; onClear: () => void }[] = [];
@@ -64,7 +66,7 @@ export function SearchFilterBar({
   if (filters.category) {
     activeChips.push({
       key: "category",
-      label: `Category: ${filters.category}`,
+      label: `Category: ${filters.category.replace(/_/g, " ")}`,
       onClear: () => onFiltersChange({ ...filters, category: "" }),
     });
   }
@@ -114,6 +116,14 @@ export function SearchFilterBar({
       key: "maxTime",
       label: `Max: ${filters.maxTime}m`,
       onClear: () => onFiltersChange({ ...filters, maxTime: undefined }),
+    });
+  }
+
+  if (filters.accessLevel) {
+    activeChips.push({
+      key: "accessLevel",
+      label: filters.accessLevel === "free" ? "Free recipes" : "Premium recipes",
+      onClear: () => onFiltersChange({ ...filters, accessLevel: "" }),
     });
   }
 
@@ -276,14 +286,11 @@ export function SearchFilterBar({
               onClick={() =>
                 onFiltersChange({
                   ...filters,
-                  dietary: filters.dietary.includes("budget_friendly")
-                    ? filters.dietary
-                    : [...filters.dietary, "budget_friendly"],
+                  accessLevel: filters.accessLevel === "free" ? "" : "free",
                 })
               }
               className="shrink-0  inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-stone-800 bg-gray-50 dark:bg-[#1d120a] px-3.5 py-1 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-amber-50 hover:border-amber-300 dark:hover:bg-[#251810] dark:hover:border-amber-900/50 hover:text-caramel transition-all duration-200 cursor-pointer shadow-2xs group"
             >
-              {/* <Tag className="w-3.5 h-3.5 text-amber-500 group-hover:scale-110 transition-transform" /> */}
               <span>Free recipes</span>
             </button>
 
@@ -292,15 +299,13 @@ export function SearchFilterBar({
               onClick={() =>
                 onFiltersChange({
                   ...filters,
-                  dietary: filters.dietary.includes("budget_friendly")
-                    ? filters.dietary
-                    : [...filters.dietary, "budget_friendly"],
+                  difficulty: "beginner",
+                  maxTime: 45,
                 })
               }
               className="shrink-0  inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-stone-800 bg-gray-50 dark:bg-[#1d120a] px-3.5 py-1 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-amber-50 hover:border-amber-300 dark:hover:bg-[#251810] dark:hover:border-amber-900/50 hover:text-caramel transition-all duration-200 cursor-pointer shadow-2xs group"
             >
-              {/* <Tag className="w-3.5 h-3.5 text-amber-500 group-hover:scale-110 transition-transform" /> */}
-              <span>budget friendly</span>
+              <span>Budget friendly</span>
             </button>
 
             <button
@@ -308,14 +313,12 @@ export function SearchFilterBar({
               onClick={() =>
                 onFiltersChange({
                   ...filters,
-                  dietary: filters.dietary.includes("budget_friendly")
-                    ? filters.dietary
-                    : [...filters.dietary, "budget_friendly"],
+                  difficulty: "beginner",
+                  maxTime: 30,
                 })
               }
               className="shrink-0  inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-stone-800 bg-gray-50 dark:bg-[#1d120a] px-3.5 py-1 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-amber-50 hover:border-amber-300 dark:hover:bg-[#251810] dark:hover:border-amber-900/50 hover:text-caramel transition-all duration-200 cursor-pointer shadow-2xs group"
             >
-              {/* <Tag className="w-3.5 h-3.5 text-amber-500 group-hover:scale-110 transition-transform" /> */}
               <span>Student meals</span>
             </button>
 
@@ -331,8 +334,7 @@ export function SearchFilterBar({
               }
               className="shrink-0 inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-stone-800 bg-gray-50 dark:bg-[#1d120a] px-3.5 py-1 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-amber-50 hover:border-amber-300 dark:hover:bg-[#251810] dark:hover:border-amber-900/50 hover:text-caramel transition-all duration-200 cursor-pointer shadow-2xs group"
             >
-              {/* <Flame className="w-3.5 h-3.5 text-amber-600 group-hover:scale-110 transition-transform" /> */}
-              <span>Kenyand and East African</span>
+              <span>Kenyan and East African</span>
             </button>
 
             <button
@@ -346,7 +348,6 @@ export function SearchFilterBar({
               }
               className="shrink-0 inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-stone-800 bg-gray-50 dark:bg-[#1d120a] px-3.5 py-1 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-amber-50 hover:border-amber-300 dark:hover:bg-[#251810] dark:hover:border-amber-900/50 hover:text-caramel transition-all duration-200 cursor-pointer shadow-2xs group"
             >
-              {/* <Zap className="w-3.5 h-3.5 text-yellow-500 group-hover:scale-110 transition-transform" /> */}
               <span>Quick and easy</span>
             </button>
 
@@ -355,13 +356,11 @@ export function SearchFilterBar({
               onClick={() =>
                 onFiltersChange({
                   ...filters,
-                  maxTime: 30,
-                  difficulty: "beginner",
+                  cuisine: ["Other International cuisines"],
                 })
               }
               className="shrink-0 inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-stone-800 bg-gray-50 dark:bg-[#1d120a] px-3.5 py-1 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-amber-50 hover:border-amber-300 dark:hover:bg-[#251810] dark:hover:border-amber-900/50 hover:text-caramel transition-all duration-200 cursor-pointer shadow-2xs group"
             >
-              {/* <Zap className="w-3.5 h-3.5 text-yellow-500 group-hover:scale-110 transition-transform" /> */}
               <span>International</span>
             </button>
 
@@ -370,29 +369,12 @@ export function SearchFilterBar({
               onClick={() =>
                 onFiltersChange({
                   ...filters,
-                  maxTime: 30,
-                  difficulty: "beginner",
+                  meals: ["Breakfast"],
                 })
               }
               className="shrink-0 inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-stone-800 bg-gray-50 dark:bg-[#1d120a] px-3.5 py-1 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-amber-50 hover:border-amber-300 dark:hover:bg-[#251810] dark:hover:border-amber-900/50 hover:text-caramel transition-all duration-200 cursor-pointer shadow-2xs group"
             >
-              {/* <Zap className="w-3.5 h-3.5 text-yellow-500 group-hover:scale-110 transition-transform" /> */}
               <span>Breakfast Ideas</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                onFiltersChange({
-                  ...filters,
-                  maxTime: 30,
-                  difficulty: "beginner",
-                })
-              }
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-stone-800 bg-gray-50 dark:bg-[#1d120a] px-3.5 py-1 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-amber-50 hover:border-amber-300 dark:hover:bg-[#251810] dark:hover:border-amber-900/50 hover:text-caramel transition-all duration-200 cursor-pointer shadow-2xs group"
-            >
-              {/* <Zap className="w-3.5 h-3.5 text-yellow-500 group-hover:scale-110 transition-transform" /> */}
-              <span>Seasonal</span>
             </button>
           </div>
 

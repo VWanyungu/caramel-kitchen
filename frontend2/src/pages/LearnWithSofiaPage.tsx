@@ -17,30 +17,113 @@ import {
   SOFIA_VIDEOS,
   type SofiaVideo,
 } from "../data/sofiaVideosData";
+import { apiDelete, apiGet, apiPost } from "../lib/api";
+import { tokenStorage } from "../lib/tokenStorage";
 import {
   getSavedVideoIds,
   toggleSaveVideo,
   subscribeToSavedVideos,
 } from "../lib/savedVideosStorage";
 
+interface BackendVideo {
+  id: string;
+  title: string;
+  description: string | null;
+  category: string;
+  is_premium: boolean;
+  is_locked: boolean;
+  youtube_video_id: string | null;
+  video_embed_url: string | null;
+  thumbnail_url: string | null;
+  duration_secs: number | null;
+  view_count: number;
+  is_saved?: boolean;
+  created_at?: string;
+}
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function mapBackendVideo(v: BackendVideo): SofiaVideo {
+  const mins = v.duration_secs ? Math.max(1, Math.round(v.duration_secs / 60)) : 8;
+  return {
+    id: v.id,
+    title: v.title,
+    description: v.description ?? "",
+    category: v.category.replace(/_/g, " "),
+    youtubeId: v.youtube_video_id ?? "",
+    thumbnailUrl: v.thumbnail_url || "/hero.jpg",
+    duration: `${mins}:00`,
+    channelName: "Chef Sofia",
+    channelAvatar:
+      "https://images.unsplash.com/photo-1577219491135-ce391730fb2c?auto=format&fit=crop&q=80&w=200",
+    views: `${v.view_count ?? 0} views`,
+    uploadedAt: v.created_at
+      ? new Date(v.created_at).toLocaleDateString()
+      : "Recently",
+    level: v.is_premium ? "Advanced" : "Beginner",
+    tags: [],
+  };
+}
+
 export function LearnWithSofiaPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [selectedLevel, setSelectedLevel] = useState<string>("All");
   const [sortBy, setSortBy] = useState<"popular" | "newest">("popular");
-  const [savedVideoIds, setSavedVideoIds] = useState<string[]>([]);
+  const [videos, setVideos] = useState<SofiaVideo[]>(SOFIA_VIDEOS);
+  const [categories, setCategories] = useState<string[]>(SOFIA_CATEGORIES);
+  const [usingBackend, setUsingBackend] = useState(false);
+  const [savedVideoIds, setSavedVideoIds] = useState<string[]>(getSavedVideoIds);
   const [activeVideoModal, setActiveVideoModal] = useState<SofiaVideo | null>(
     null,
   );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    setSavedVideoIds(getSavedVideoIds());
+    let cancelled = false;
+    apiGet<{ data: BackendVideo[] }>("/videos", { limit: 50 })
+      .then(({ data }) => {
+        if (cancelled) return;
+        if (data.length > 0) {
+          const mapped = data.map(mapBackendVideo);
+          setVideos(mapped);
+          setCategories([
+            "All",
+            ...Array.from(new Set(mapped.map((m) => m.category))),
+          ]);
+          setUsingBackend(true);
+          setSavedVideoIds(data.filter((v) => v.is_saved).map((v) => v.id));
+        }
+      })
+      .catch(() => {
+        // Keep SOFIA_VIDEOS fallback if backend has none or is offline.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (usingBackend) return;
     const unsubscribe = subscribeToSavedVideos(() => {
       setSavedVideoIds(getSavedVideoIds());
     });
     return unsubscribe;
-  }, []);
+  }, [usingBackend]);
+
+  useEffect(() => {
+    if (!usingBackend || !tokenStorage.getAccessToken()) return;
+    let cancelled = false;
+    apiGet<{ data: Array<{ id: string }> }>("/me/videos/saved", { limit: 50 })
+      .then(({ data }) => {
+        if (!cancelled) setSavedVideoIds(data.map((v) => v.id));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [usingBackend]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -49,20 +132,42 @@ export function LearnWithSofiaPage() {
     }, 3000);
   };
 
-  const handleToggleSave = (video: SofiaVideo, e?: React.MouseEvent) => {
+  const handleToggleSave = async (video: SofiaVideo, e?: React.MouseEvent) => {
     if (e) {
       e.stopPropagation();
     }
-    const isNowSaved = toggleSaveVideo(video.id);
-    if (isNowSaved) {
-      showToast(`Saved "${video.title}" to your profile!`);
-    } else {
-      showToast(`Removed "${video.title}" from saved videos.`);
+    if (!UUID_RE.test(video.id)) {
+      const isNowSaved = toggleSaveVideo(video.id);
+      if (isNowSaved) {
+        showToast(`Saved "${video.title}" to your profile!`);
+      } else {
+        showToast(`Removed "${video.title}" from saved videos.`);
+      }
+      return;
+    }
+
+    const wasSaved = savedVideoIds.includes(video.id);
+    setSavedVideoIds((prev) =>
+      wasSaved ? prev.filter((id) => id !== video.id) : [...prev, video.id],
+    );
+    try {
+      if (wasSaved) {
+        await apiDelete(`/videos/${video.id}/save`);
+        showToast(`Removed "${video.title}" from saved videos.`);
+      } else {
+        await apiPost(`/videos/${video.id}/save`);
+        showToast(`Saved "${video.title}" to your profile!`);
+      }
+    } catch {
+      setSavedVideoIds((prev) =>
+        wasSaved ? [...prev, video.id] : prev.filter((id) => id !== video.id),
+      );
+      showToast("Sign in to save videos to your account.");
     }
   };
 
   // Filtering and sorting videos
-  const filteredVideos = SOFIA_VIDEOS.filter((video) => {
+  const filteredVideos = videos.filter((video) => {
     const matchesSearch =
       video.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       video.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -123,7 +228,7 @@ export function LearnWithSofiaPage() {
               </div>
               <p className="text-xs text-gray-500 dark:text-stone-400">Head Culinary Director</p>
               <span className="text-[11px] font-medium text-caramel dark:text-amber-400">
-                {SOFIA_VIDEOS.length} Masterclass Videos Available
+                {videos.length} Masterclass Videos Available
               </span>
             </div>
           </div>
@@ -189,7 +294,7 @@ export function LearnWithSofiaPage() {
 
           {/* Category Horizontal Scroll Bar */}
           <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-            {SOFIA_CATEGORIES.map((category) => {
+            {categories.map((category) => {
               const isActive = selectedCategory === category;
               return (
                 <button

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Check, Diamond } from "lucide-react";
+import { useAuth } from "../auth/useAuth";
+import { ApiError, apiPost } from "../lib/api";
 import { Button } from "../components/ui";
 
 type PlanBilling = "monthly" | "annual";
@@ -8,6 +10,9 @@ type PlanBilling = "monthly" | "annual";
 export function PricingPage({ embedded = false }: { embedded?: boolean }) {
   const Heading = embedded ? "h2" : "h1";
   const [billing, setBilling] = useState<PlanBilling>("monthly");
+  const [checkoutBusy, setCheckoutBusy] = useState<string | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const { user } = useAuth();
   const navigate = useNavigate();
 
   // Pricing values (in Ksh)
@@ -16,9 +21,34 @@ export function PricingPage({ embedded = false }: { embedded?: boolean }) {
     bronze: billing === "monthly" ? 990 : 790,
   };
 
-  const handleSelectPlan = (planName: string) => {
-    // Navigate to signup/payment or trigger success toast
-    navigate("/signup", { state: { plan: planName } });
+  const handleSelectPlan = async (planName: string) => {
+    setCheckoutError(null);
+    if (planName === "free" || !user) {
+      navigate(user ? "/recipes" : "/signup", { state: { plan: planName } });
+      return;
+    }
+
+    const backendPlan = planName === "bronze" ? "creator_pro" : "premium";
+    setCheckoutBusy(planName);
+    try {
+      const { data } = await apiPost<{ data: { checkout_url: string } }>(
+        "/subscription/checkout",
+        { plan: backendPlan },
+      );
+      if (data?.checkout_url) {
+        window.location.assign(data.checkout_url);
+        return;
+      }
+      setCheckoutError("Checkout session could not be started.");
+    } catch (e) {
+      setCheckoutError(
+        e instanceof ApiError
+          ? e.message
+          : "Could not connect to billing right now. Please try again.",
+      );
+    } finally {
+      setCheckoutBusy(null);
+    }
   };
 
   return (
@@ -62,6 +92,15 @@ export function PricingPage({ embedded = false }: { embedded?: boolean }) {
             </button>
           </div>
         </div>
+
+        {checkoutError && (
+          <p
+            role="alert"
+            className="mx-auto mb-8 max-w-xl rounded-2xl bg-red-500/10 px-4 py-3 text-center text-xs font-semibold text-red-600 dark:text-red-400"
+          >
+            {checkoutError}
+          </p>
+        )}
 
         {/* Pricing Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-10 max-w-6xl mx-auto items-stretch">
@@ -175,13 +214,15 @@ export function PricingPage({ embedded = false }: { embedded?: boolean }) {
 
               <div className="space-y-2.5">
                 <button
-                  onClick={() => handleSelectPlan("silver")}
-                  className="w-full text-xs bg-caramel hover:bg-caramel/90 text-white font-bold py-2.5 rounded-full shadow-xs cursor-pointer transition-colors"
+                  type="button"
+                  disabled={checkoutBusy !== null}
+                  onClick={() => void handleSelectPlan("silver")}
+                  className="w-full text-xs bg-caramel hover:bg-caramel/90 text-white font-bold py-2.5 rounded-full shadow-xs cursor-pointer transition-colors disabled:opacity-50"
                 >
-                  Get started
+                  {checkoutBusy === "silver" ? "Opening checkout…" : "Get started"}
                 </button>
                 <button
-                  onClick={() => navigate("/browse")}
+                  onClick={() => navigate("/recipes")}
                   className="w-full text-xs text-white/80 hover:text-white font-semibold py-2.5 rounded-full bg-white/10 hover:bg-white/15 transition-colors cursor-pointer"
                 >
                   Explore premium content
@@ -290,10 +331,11 @@ export function PricingPage({ embedded = false }: { embedded?: boolean }) {
                 <Button
                   variant="dark"
                   fullWidth
-                  onClick={() => handleSelectPlan("bronze")}
+                  disabled={checkoutBusy !== null}
+                  onClick={() => void handleSelectPlan("bronze")}
                   className="py-2.5 rounded-full border-transparent! bg-caramel/10! hover:bg-caramel!"
                 >
-                  Get started
+                  {checkoutBusy === "bronze" ? "Opening checkout…" : "Get started"}
                 </Button>
                 <button
                   onClick={() => navigate("/ai")}

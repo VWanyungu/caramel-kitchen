@@ -437,7 +437,7 @@ export function AdminPortalPage() {
               >
                 <div className="space-y-3">
                   <div className="relative aspect-video rounded-2xl overflow-hidden bg-black/10">
-                    <img src={col.cover_image_url} alt={col.name} className="w-full h-full object-cover" />
+                    <img src={col.cover_image_url || "/hero.jpg"} alt={col.name} className="w-full h-full object-cover" />
                     <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
                       {col.is_premium && (
                         <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold uppercase">
