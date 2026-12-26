@@ -1,4 +1,4 @@
-import { Bookmark, Star, Banknote } from "lucide-react";
+import { Bookmark, Clock, Star, Banknote } from "lucide-react";
 import { useState, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import { apiPost } from "../lib/api";
@@ -9,6 +9,11 @@ export function RecipeCard({ recipe }: { recipe: RecipeCardData }) {
   const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState(false);
   const { openPremiumModal, isPremium } = usePremiumModal();
+
+  const isSpecial = Boolean(recipe.is_special || recipe.is_premium);
+  const rating = Number(recipe.avg_rating ?? 0);
+  const rawCost = recipe.cost ?? recipe.estimated_cost;
+  const hasCost = rawCost !== null && rawCost !== undefined && rawCost !== "";
 
   const handleToggleSave = async (e: MouseEvent) => {
     e.preventDefault();
@@ -32,7 +37,7 @@ export function RecipeCard({ recipe }: { recipe: RecipeCardData }) {
   };
 
   const handleCardClick = (e: MouseEvent) => {
-    if (recipe.is_special && !isPremium) {
+    if ((isSpecial || recipe.is_locked) && !isPremium) {
       e.preventDefault();
       openPremiumModal({
         featureName: "Exclusive Pro Recipe",
@@ -70,15 +75,22 @@ export function RecipeCard({ recipe }: { recipe: RecipeCardData }) {
             <div className="flex items-center gap-2">
               <span className="flex items-center gap-1">
                 <Star className="h-3.5 w-3.5 fill-butter text-butter" />
-                {recipe.avg_rating.toFixed(1)}
+                {Number.isFinite(rating) ? rating.toFixed(1) : "0.0"}
               </span>
-              <span className="flex items-center gap-1">
-                <Banknote className="h-3.5 w-3.5" />
-                450 Ksh
-              </span>
+              {hasCost ? (
+                <span className="flex items-center gap-1">
+                  <Banknote className="h-3.5 w-3.5" />
+                  {Number(rawCost)} Ksh
+                </span>
+              ) : (
+                <span className="flex items-center gap-1">
+                  <Clock className="h-3.5 w-3.5" />
+                  {recipe.total_time_mins ?? 0} min
+                </span>
+              )}
             </div>
 
-            {recipe.is_special && (
+            {isSpecial && (
               <span className="rounded-full bg-caramel px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                 PRO
               </span>

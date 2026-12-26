@@ -23,10 +23,11 @@ defmodule CaramelKitchen.Recipes do
   """
   def personalised_feed(user, opts \\ []) do
     limit = Keyword.get(opts, :limit, 20)
+    offset = Keyword.get(opts, :offset, 0)
     after_id = Keyword.get(opts, :after_id)
     filters = Keyword.get(opts, :filters, %{})
 
-    cache_key = "feed:#{user.id}:#{:erlang.phash2(filters)}"
+    cache_key = "feed:#{user.id}:#{:erlang.phash2({filters, limit, offset, after_id})}"
 
     Cache.get_or_store(cache_key, :timer.minutes(5), fn ->
       taste_vec = user |> CaramelKitchen.Accounts.User.taste_vector_list() |> format_vector()
@@ -58,6 +59,7 @@ defmodule CaramelKitchen.Recipes do
           )
       })
       |> limit(^limit)
+      |> offset(^offset)
       |> Repo.all()
     end)
   end
@@ -120,16 +122,18 @@ defmodule CaramelKitchen.Recipes do
       from(r in Recipe,
         where: r.status == "live" and r.published_at >= ^since,
         order_by: [desc: r.engagement_score],
-        limit: ^limit
+        limit: 30
       )
       |> Repo.all()
     end)
+    |> Enum.take(limit)
   end
 
   def list_by_category(category, opts \\ [])
 
   def list_by_category("all", opts) do
     limit = Keyword.get(opts, :limit, 20)
+    offset = Keyword.get(opts, :offset, 0)
     filters = Keyword.get(opts, :filters, %{})
     sort = Keyword.get(opts, :sort, Map.get(filters, :sort))
 
@@ -137,6 +141,7 @@ defmodule CaramelKitchen.Recipes do
     |> apply_filters(filters)
     |> apply_recipe_ordering(sort)
     |> limit(^limit)
+    |> offset(^offset)
     |> Repo.all()
   end
 
@@ -146,6 +151,7 @@ defmodule CaramelKitchen.Recipes do
 
   def list_by_category(categories, opts) when is_list(categories) do
     limit = Keyword.get(opts, :limit, 20)
+    offset = Keyword.get(opts, :offset, 0)
     filters = Keyword.get(opts, :filters, %{})
     sort = Keyword.get(opts, :sort, Map.get(filters, :sort))
 
@@ -155,6 +161,7 @@ defmodule CaramelKitchen.Recipes do
     |> apply_filters(filters)
     |> apply_recipe_ordering(sort)
     |> limit(^limit)
+    |> offset(^offset)
     |> Repo.all()
   end
 

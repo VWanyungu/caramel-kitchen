@@ -5,23 +5,30 @@ export interface RecipeCard {
   slug: string
   title: string
   thumbnail_url: string | null
-  dish_category: string
-  course: string
+  dish_category: string | null
+  dish_categories?: string[]
+  course: string | null
+  meal?: string | null
   primary_method: string
   difficulty: Difficulty
   total_time_mins: number
   taste_tags: string[]
   dietary_flags: string[]
   calories: number | null
-  avg_rating: number
+  avg_rating: number | string | null
   rating_count: number
   cuisine_origin: string[]
+  cost?: number | string | null
+  estimated_cost?: number | string | null
   is_special?: boolean
+  is_premium?: boolean
+  is_locked?: boolean
+  allergy_alerts?: string[]
   // Additional optional fields for single recipe view details
-  video_url?: string
-  prep_time_mins?: number
-  cook_time_mins?: number
-  serving_size?: number
+  video_url?: string | null
+  prep_time_mins?: number | null
+  cook_time_mins?: number | null
+  serving_size?: number | null
   macros?: {
     protein_g?: number
     carbs_g?: number
@@ -57,6 +64,7 @@ export interface RecipeFilters {
   cookingMethods: string[]
   cookingTimes: string[]
   tastes: string[]
+  accessLevel?: 'free' | 'premium' | ''
 }
 
 export const EMPTY_FILTERS: RecipeFilters = {
@@ -72,6 +80,7 @@ export const EMPTY_FILTERS: RecipeFilters = {
   cookingMethods: [],
   cookingTimes: [],
   tastes: [],
+  accessLevel: '',
 }
 
 export function hasActiveFilters(filters: RecipeFilters): boolean {
@@ -86,6 +95,7 @@ export function hasActiveFilters(filters: RecipeFilters): boolean {
     filters.meals.length > 0 ||
     filters.cookingMethods.length > 0 ||
     filters.cookingTimes.length > 0 ||
-    filters.tastes.length > 0
+    filters.tastes.length > 0 ||
+    Boolean(filters.accessLevel)
   )
 }

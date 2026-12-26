@@ -48,24 +48,34 @@ function buildUrl(path: string, query?: Query): string {
   return qs ? `${url}?${qs}` : url;
 }
 
-async function refreshAccessToken(): Promise<boolean> {
-  const refreshToken = tokenStorage.getRefreshToken();
-  if (!refreshToken) return false;
+let refreshInFlight: Promise<boolean> | null = null;
 
-  const response = await fetch(`${BASE_URL}/auth/refresh`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refresh_token: refreshToken }),
+async function refreshAccessToken(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    const refreshToken = tokenStorage.getRefreshToken();
+    if (!refreshToken) return false;
+
+    const response = await fetch(`${BASE_URL}/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    });
+
+    if (!response.ok) {
+      tokenStorage.clear();
+      return false;
+    }
+
+    const { data } = (await response.json()) as { data: AuthTokens };
+    tokenStorage.setTokens(data.access_token, data.refresh_token);
+    return true;
+  })().finally(() => {
+    refreshInFlight = null;
   });
 
-  if (!response.ok) {
-    tokenStorage.clear();
-    return false;
-  }
-
-  const { data } = (await response.json()) as { data: AuthTokens };
-  tokenStorage.setTokens(data.access_token, data.refresh_token);
-  return true;
+  return refreshInFlight;
 }
 
 export async function apiRequest<T>(

@@ -1,7 +1,10 @@
 import { useState, useEffect } from "react";
 import { Bookmark, BookOpen, Calendar, Film, Layers } from "lucide-react";
 import { CollectionCard } from "../../components/CollectionCard";
+import { apiGet } from "../../lib/api";
+import { tokenStorage } from "../../lib/tokenStorage";
 import { MOCK_COLLECTIONS } from "./mockData";
+import type { Collection } from "./types";
 import {
   getSavedCollectionIds,
   subscribeToSavedCollections,
@@ -11,23 +14,73 @@ type FilterTab = "all" | "saved" | "seasonal" | "meal_plans" | "videos";
 
 export function CollectionsPage() {
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
-  const [savedIds, setSavedIds] = useState<string[]>(getSavedCollectionIds());
-  const collections = MOCK_COLLECTIONS;
+  const [collections, setCollections] = useState<Collection[]>(MOCK_COLLECTIONS);
+  const [usingBackend, setUsingBackend] = useState(false);
+  const [savedIds, setSavedIds] = useState<string[]>(getSavedCollectionIds);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setSavedIds(getSavedCollectionIds());
+    let cancelled = false;
+    apiGet<{ data: Collection[] }>("/collections", { limit: 50 })
+      .then(({ data }) => {
+        if (cancelled) return;
+        if (data.length > 0) {
+          setCollections(data);
+          setUsingBackend(true);
+          setSavedIds(data.filter((c) => c.is_saved).map((c) => c.id));
+        }
+      })
+      .catch(() => {
+        // Fall back to MOCK_COLLECTIONS when backend has none or is unreachable.
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (usingBackend) return;
     const unsubscribe = subscribeToSavedCollections(() => {
       setSavedIds(getSavedCollectionIds());
     });
     return unsubscribe;
-  }, []);
+  }, [usingBackend]);
+
+  useEffect(() => {
+    if (!usingBackend || !tokenStorage.getAccessToken()) return;
+    let cancelled = false;
+    apiGet<{ data: Collection[] }>("/me/collections/saved", { limit: 50 })
+      .then(({ data }) => {
+        if (!cancelled) setSavedIds(data.map((c) => c.id));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [usingBackend]);
+
+  const handleSaveToggle = (collectionId: string, isSaved: boolean) => {
+    setSavedIds((prev) =>
+      isSaved
+        ? Array.from(new Set([...prev, collectionId]))
+        : prev.filter((id) => id !== collectionId),
+    );
+  };
 
   const filteredCollections = collections.filter((collection) => {
     if (activeTab === "all") return true;
     if (activeTab === "saved") return savedIds.includes(collection.id);
     if (activeTab === "seasonal") return collection.is_seasonal;
     if (activeTab === "videos") {
-      return collection.items?.some((item) => item.item_type === "video");
+      return (
+        (collection as Collection & { video_count?: number }).video_count
+          ? ((collection as Collection & { video_count?: number }).video_count ?? 0) > 0
+          : collection.items?.some((item) => item.item_type === "video")
+      );
     }
     if (activeTab === "meal_plans") {
       return collection.name.toLowerCase().includes("plan");
@@ -45,7 +98,7 @@ export function CollectionsPage() {
             Curated <span className="text-caramel italic font-light">Collections</span>
           </h1>
           <p className="text-lg text-gray-600 dark:text-gray-300 max-w-2xl leading-relaxed">
-            Discover our hand-picked selections of premium recipes, seasonal guides, and expert video tutorials. 
+            Discover our hand-picked selections of premium recipes, seasonal guides, and expert video tutorials.
             Designed to inspire your next culinary masterpiece.
           </p>
         </div>
@@ -117,13 +170,23 @@ export function CollectionsPage() {
         </div>
 
         {/* Collections Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 lg:gap-8">
-          {filteredCollections.map((collection) => (
-            <CollectionCard key={collection.id} collection={collection} />
-          ))}
-        </div>
+        {loading && !usingBackend ? (
+          <p role="status" className="text-sm text-muted py-12 text-center">
+            Loading collections…
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 lg:gap-8">
+            {filteredCollections.map((collection) => (
+              <CollectionCard
+                key={collection.id}
+                collection={collection}
+                onSaveToggle={handleSaveToggle}
+              />
+            ))}
+          </div>
+        )}
 
-        {filteredCollections.length === 0 && (
+        {!loading && filteredCollections.length === 0 && (
           <div className="py-20 flex flex-col items-center justify-center text-center">
             <Layers size={48} className="text-gray-300 dark:text-stone-700 mb-4" />
             <h3 className="text-xl font-display font-bold text-ink dark:text-white mb-2">No collections found</h3>

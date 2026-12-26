@@ -92,6 +92,7 @@ defmodule CaramelKitchenWeb.ProfileController do
         data: %{
           id: updated.id,
           name: updated.name,
+          avatar_url: updated.avatar_url,
           dietary_flags: updated.dietary_flags,
           allergy_flags: updated.allergy_flags,
           cuisine_preferences: updated.cuisine_preferences,

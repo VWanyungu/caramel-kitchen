@@ -10,6 +10,8 @@ interface Meal {
   slot: string;
   recipe_id: string | null;
   servings?: number;
+  recipe_title?: string;
+  calories?: number | null;
 }
 
 interface Day {
@@ -110,17 +112,22 @@ export function MealPlansPage() {
     };
   }, [isPremium, attempt]);
 
-  // Plans only carry recipe ids, so titles are looked up once each.
+  // Plans only carry recipe ids, so titles are looked up once each (with auth so premium recipes resolve).
   useEffect(() => {
     for (const meal of plan?.days.flatMap((d) => d.meals) ?? []) {
       const id = meal.recipe_id;
       if (!id || requested.current.has(id)) continue;
       requested.current.add(id);
-      apiGet<{ data: Recipe }>(`/recipes/${encodeURIComponent(id)}`, undefined, {
-        auth: false,
-      })
+      apiGet<{ data: Recipe }>(`/recipes/${encodeURIComponent(id)}`)
         .then(({ data }) => setRecipes((r) => ({ ...r, [id]: data })))
-        .catch(() => setRecipes((r) => ({ ...r, [id]: null })));
+        .catch(() =>
+          setRecipes((r) => ({
+            ...r,
+            [id]: meal.recipe_title
+              ? { title: meal.recipe_title, calories: meal.calories ?? undefined }
+              : null,
+          })),
+        );
     }
   }, [plan]);
 
@@ -297,6 +304,8 @@ export function MealPlansPage() {
               <ul className="mt-6 space-y-3">
                 {day.meals.map((meal, i) => {
                   const recipe = meal.recipe_id ? recipes[meal.recipe_id] : null;
+                  const title = recipe?.title ?? meal.recipe_title;
+                  const calories = recipe?.calories ?? meal.calories;
                   return (
                     <li
                       key={`${meal.slot}-${i}`}
@@ -306,12 +315,12 @@ export function MealPlansPage() {
                         <p className="text-[10px] font-bold uppercase tracking-wider text-caramel">
                           {meal.slot}
                         </p>
-                        {recipe ? (
+                        {title ? (
                           <Link
                             to={`/recipes/${meal.recipe_id}`}
                             className="mt-1 block font-semibold text-ink hover:text-caramel"
                           >
-                            {recipe.title}
+                            {title}
                           </Link>
                         ) : (
                           <p className="mt-1 font-semibold text-muted">
@@ -320,7 +329,7 @@ export function MealPlansPage() {
                         )}
                         <p className="mt-1 text-xs text-subtle">
                           {meal.servings ?? 1} serving{(meal.servings ?? 1) === 1 ? "" : "s"}
-                          {recipe?.calories ? `, ${recipe.calories} kcal` : ""}
+                          {calories ? `, ${calories} kcal` : ""}
                         </p>
                       </div>
                       <Button

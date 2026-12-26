@@ -55,8 +55,7 @@ const CATEGORY_MAP: Record<string, { label: string; image: string }> = {
   },
   snacks: {
     label: "Snacks",
-    image:
-      "https://images.unsplash.com/photo-1599490659213-e2b9527bb087?auto=format&fit=crop&w=600&q=80",
+    image: "/hero-3.jpg",
   },
   vegetarian: {
     label: "Vegetarian",
@@ -110,7 +109,7 @@ export function CategoriesGrid({
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8 pt-8">
         {displayCategories.map((catKey) => {
           const mapped = CATEGORY_MAP[catKey] || {
-            label: catKey.replace("_", " "),
+            label: catKey.replace(/_/g, " "),
             image:
               "https://images.unsplash.com/photo-1498837167922-ddd27525d352?auto=format&fit=crop&w=600&q=80",
           };

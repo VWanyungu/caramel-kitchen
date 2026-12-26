@@ -18,8 +18,40 @@ import { AllergenAlert } from "../components/AllergenAlert";
 import { RecipeComments } from "../components/RecipeComments";
 import { RecipeRatingModule } from "../components/RecipeRatingModule";
 import { apiGet, apiPost, ApiError } from "../lib/api";
+import { tokenStorage } from "../lib/tokenStorage";
 import { usePremiumModal } from "../context/PremiumModalContext";
 import type { RecipeCard as RecipeCardData } from "../features/browse/types";
+
+interface RecipeIngredient {
+  name: string;
+  quantity?: string | number;
+  unit?: string;
+}
+
+interface RecipeStep {
+  order?: number;
+  instruction: string;
+  tips?: string[];
+  images?: Array<{ src: string; alt?: string }>;
+}
+
+interface RecipeDetailData extends Omit<RecipeCardData, "ingredients" | "steps"> {
+  description?: string | null;
+  courses?: string[];
+  meals?: string[];
+  allergens?: string[];
+  allergy_alerts?: string[];
+  macros?: {
+    protein_g?: number;
+    carbs_g?: number;
+    fat_g?: number;
+    fibre_g?: number;
+  };
+  video_url?: string | null;
+  video_embed_url?: string | null;
+  ingredients?: RecipeIngredient[];
+  steps?: RecipeStep[];
+}
 
 export function RecipeDetailPage() {
   const { id = "" } = useParams<{ id: string }>();
@@ -36,9 +68,10 @@ export function RecipeDetailPage() {
 
 function RecipeDetail({ id, onRetry }: { id: string; onRetry: () => void }) {
   const { openPremiumModal, isPremium } = usePremiumModal();
-  const [recipe, setRecipe] = useState<any>(null);
+  const [recipe, setRecipe] = useState<RecipeDetailData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [premiumRequired, setPremiumRequired] = useState(false);
   const [isSample, setIsSample] = useState(false);
   // null = loading, "error" = request failed
   const [related, setRelated] = useState<RecipeCardData[] | "error" | null>(
@@ -50,6 +83,10 @@ function RecipeDetail({ id, onRetry }: { id: string; onRetry: () => void }) {
   const [saveError, setSaveError] = useState("");
   const [isInMealPlan, setIsInMealPlan] = useState(false);
   const [isShoppingListSaved, setIsShoppingListSaved] = useState(false);
+  const [shoppingShareToken, setShoppingShareToken] = useState<string | null>(
+    null,
+  );
+  const [shoppingSaving, setShoppingSaving] = useState(false);
 
   // Default checked state for ingredients
   const [checkedIngredients, setCheckedIngredients] = useState<
@@ -99,8 +136,65 @@ function RecipeDetail({ id, onRetry }: { id: string; onRetry: () => void }) {
     setIsInMealPlan((prev) => !prev);
   };
 
+  const handleAddToShoppingList = async () => {
+    if (!recipe || shoppingSaving) return;
+    if (isShoppingListSaved) {
+      setIsShoppingListSaved(false);
+      setShoppingShareToken(null);
+      return;
+    }
+
+    const items = (recipe.ingredients ?? []).map((ing) => ({
+      name: ing.name,
+      quantity: Number(ing.quantity) || 1,
+      unit: ing.unit || "whole",
+    }));
+
+    if (tokenStorage.getAccessToken() && items.length > 0) {
+      setShoppingSaving(true);
+      setSaveError("");
+      try {
+        const res = await apiPost<{ data: { share_token?: string } }>(
+          "/shopping",
+          { name: recipe.title, items },
+        );
+        setShoppingShareToken(res.data?.share_token ?? null);
+        setIsShoppingListSaved(true);
+      } catch (e) {
+        setSaveError(
+          e instanceof ApiError
+            ? e.message
+            : "Could not save shopping list. Please try again.",
+        );
+      } finally {
+        setShoppingSaving(false);
+      }
+      return;
+    }
+
+    try {
+      const raw = localStorage.getItem("shopping_list_items");
+      const current = raw ? (JSON.parse(raw) as unknown[]) : [];
+      const merged = [
+        ...current,
+        ...items.map((item, idx) => ({
+          id: `recipe-${recipe.id}-${idx}-${Date.now()}`,
+          name: item.name,
+          quantity: item.quantity,
+          unit: item.unit,
+          price: 100,
+          checked: false,
+        })),
+      ];
+      localStorage.setItem("shopping_list_items", JSON.stringify(merged));
+      setIsShoppingListSaved(true);
+    } catch {
+      setIsShoppingListSaved(true);
+    }
+  };
+
   useEffect(() => {
-    apiGet<{ data: RecipeCardData[] }>("/recipes", { limit: 5 }, { auth: false })
+    apiGet<{ data: RecipeCardData[] }>("/recipes", { limit: 5 })
       .then(({ data }) =>
         setRelated(data.filter((r) => r.id !== id).slice(0, 4)),
       )
@@ -108,17 +202,22 @@ function RecipeDetail({ id, onRetry }: { id: string; onRetry: () => void }) {
   }, [id]);
 
   useEffect(() => {
-    apiGet<{ data: any }>(`/recipes/${id}`, undefined, { auth: false })
+    apiGet<{ data: RecipeDetailData }>(`/recipes/${id}`)
       .then(({ data }) => {
         setRecipe(data);
         setLoading(false);
       })
       .catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 402) {
+          setPremiumRequired(true);
+          setLoading(false);
+          return;
+        }
         // Fallback to placeholder recipe
         const placeholder = PLACEHOLDER_RECIPES.find((r) => r.id === id);
         if (placeholder) {
           // Enrich placeholder with dummy ingredients and steps if not already provided
-          const enriched: any = {
+          const enriched: RecipeDetailData = {
             prep_time_mins: 15,
             cook_time_mins: placeholder.total_time_mins - 15,
             serving_size: 4,
@@ -356,6 +455,40 @@ function RecipeDetail({ id, onRetry }: { id: string; onRetry: () => void }) {
     );
   }
 
+  if (premiumRequired) {
+    return (
+      <div className="page flex min-h-[60dvh] flex-col items-center justify-center text-center">
+        <span className="eyebrow">Exclusive Pro Recipe</span>
+        <h1 className="font-display text-3xl font-bold text-ink mt-2">
+          Premium subscription required
+        </h1>
+        <p className="mt-3 max-w-md text-sm text-muted">
+          This special recipe is reserved for Caramel Silver & Bronze members.
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Button
+            variant="primary"
+            onClick={() =>
+              openPremiumModal({
+                featureName: "Exclusive Pro Recipe",
+                featureDescription:
+                  "Upgrade to Caramel Silver or Bronze to unlock this special recipe.",
+              })
+            }
+          >
+            Upgrade to Premium
+          </Button>
+          <Link
+            to="/recipes"
+            className="rounded-full px-6 py-2.5 text-xs font-semibold text-caramel hover:underline"
+          >
+            Back to Recipes
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   if (!recipe) {
     return (
       <div className="page flex min-h-[60dvh] flex-col items-center justify-center text-center">
@@ -384,10 +517,10 @@ function RecipeDetail({ id, onRetry }: { id: string; onRetry: () => void }) {
     );
   }
 
-  const prepTime = recipe.prep_time_mins || 15;
+  const prepTime = recipe.prep_time_mins ?? 15;
   const cookTime =
-    recipe.cook_time_mins ||
-    (recipe.total_time_mins ? recipe.total_time_mins - prepTime : 20);
+    recipe.cook_time_mins ??
+    (recipe.total_time_mins ? Math.max(0, recipe.total_time_mins - prepTime) : 20);
   // const totalTime = recipe.total_time_mins || (prepTime + cookTime);
 
   const metrics = [
@@ -401,20 +534,9 @@ function RecipeDetail({ id, onRetry }: { id: string; onRetry: () => void }) {
     ["Carbs", recipe.macros?.carbs_g],
     ["Fibre", recipe.macros?.fibre_g],
   ];
-  const allergens: string[] = recipe.allergens?.length
-    ? recipe.allergens
-    : (recipe.dietary_flags ?? []).filter(
-        (f: string) =>
-          ![
-            "vegan",
-            "vegetarian",
-            "gluten_free",
-            "dairy_free",
-            "halal",
-            "keto",
-            "low_carb",
-          ].includes(f),
-      );
+  const allergens: string[] = recipe.allergy_alerts?.length
+    ? recipe.allergy_alerts
+    : recipe.allergens ?? [];
   const sectionTitle = "font-display text-lg font-semibold text-ink";
   const label = "text-[10px] font-medium uppercase tracking-[0.2em] text-subtle";
 
@@ -500,18 +622,29 @@ function RecipeDetail({ id, onRetry }: { id: string; onRetry: () => void }) {
           <Button
             variant="outline"
             aria-pressed={isShoppingListSaved}
+            disabled={shoppingSaving}
             icon={
               <ShoppingCart
                 size={16}
                 className={isShoppingListSaved ? "text-caramel" : ""}
               />
             }
-            onClick={() => setIsShoppingListSaved((prev) => !prev)}
+            onClick={handleAddToShoppingList}
           >
-            {isShoppingListSaved
-              ? "Shopping List Saved"
-              : "Add to shopping list"}
+            {shoppingSaving
+              ? "Saving…"
+              : isShoppingListSaved
+                ? "Shopping List Saved"
+                : "Add to shopping list"}
           </Button>
+          {shoppingShareToken && (
+            <Link
+              to={`/shopping/shared/${shoppingShareToken}`}
+              className="text-xs font-semibold text-caramel hover:underline"
+            >
+              View shared list
+            </Link>
+          )}
         </div>
         {saveError && (
           <p role="alert" className="w-full text-sm text-red-600">
@@ -535,8 +668,8 @@ function RecipeDetail({ id, onRetry }: { id: string; onRetry: () => void }) {
           />
 
           {/* Profile Card */}
-          {(recipe.course || recipe.cuisine_origin?.length > 0 || recipe.dietary_flags?.length > 0 ||
-            recipe.taste_tags?.length > 0) && (
+          {(recipe.course || (recipe.cuisine_origin?.length ?? 0) > 0 || (recipe.dietary_flags?.length ?? 0) > 0 ||
+            (recipe.taste_tags?.length ?? 0) > 0) && (
             <div className="card space-y-4">
               <h2 className={sectionTitle}>Profile</h2>
 
@@ -548,14 +681,14 @@ function RecipeDetail({ id, onRetry }: { id: string; onRetry: () => void }) {
                   ["Cuisine", recipe.cuisine_origin],
                 ] as const
               ).map(([name, value]) => {
-                const values: string[] = [value ?? []].flat().filter(Boolean);
+                const values: string[] = [value ?? []].flat().filter(Boolean) as string[];
                 return values.length > 0 && (
                   <div key={name}>
                     <span className={`${label} block mb-2`}>{name}</span>
                     <div className="flex flex-wrap gap-2">
                       {values.map((v) => (
                         <span key={v} className="rounded-full bg-surface text-muted text-xs font-medium px-3.5 py-1.5 capitalize">
-                          {v}
+                          {v.replace(/_/g, " ")}
                         </span>
                       ))}
                     </div>
@@ -563,27 +696,27 @@ function RecipeDetail({ id, onRetry }: { id: string; onRetry: () => void }) {
                 );
               })}
 
-              {recipe.dietary_flags?.length > 0 && (
+              {(recipe.dietary_flags?.length ?? 0) > 0 && (
                 <div>
                   <span className={`${label} block mb-2`}>Dietary Flags</span>
                   <div className="flex flex-wrap gap-2">
-                    {recipe.dietary_flags.map((flag: string) => (
+                    {recipe.dietary_flags!.map((flag: string) => (
                       <span
                         key={flag}
                         className="rounded-full bg-caramel/10 text-caramel text-xs font-semibold px-3.5 py-1.5 capitalize"
                       >
-                        {flag.replace("_", " ")}
+                        {flag.replace(/_/g, " ")}
                       </span>
                     ))}
                   </div>
                 </div>
               )}
 
-              {recipe.taste_tags?.length > 0 && (
+              {(recipe.taste_tags?.length ?? 0) > 0 && (
                 <div>
                   <span className={`${label} block mb-2`}>Taste Tags</span>
                   <div className="flex flex-wrap gap-2">
-                    {recipe.taste_tags.map((tag: string) => (
+                    {recipe.taste_tags!.map((tag: string) => (
                       <span
                         key={tag}
                         className="rounded-full bg-surface text-muted text-xs font-medium px-3.5 py-1.5 capitalize"
@@ -633,7 +766,7 @@ function RecipeDetail({ id, onRetry }: { id: string; onRetry: () => void }) {
               <p className="text-sm text-muted">No ingredients listed yet.</p>
             )}
             <ul className="space-y-3 text-sm">
-              {recipe.ingredients?.map((item: any, idx: number) => {
+              {recipe.ingredients?.map((item: RecipeIngredient, idx: number) => {
                 const isChecked = checkedIngredients[idx] || false;
                 const text =
                   `${item.quantity || ""} ${item.unit || ""} ${item.name}`.trim();
@@ -724,12 +857,12 @@ function RecipeDetail({ id, onRetry }: { id: string; onRetry: () => void }) {
             <p className="text-sm text-muted">No cooking steps listed yet.</p>
           )}
           <ol className="space-y-12">
-            {recipe.steps?.map((step: any, idx: number) => {
+            {recipe.steps?.map((step: RecipeStep, idx: number) => {
               const stepNum = step.order || idx + 1;
               return (
                 <li key={idx} className="relative pl-14">
                   {/* Timeline segment to the next step */}
-                  {idx < recipe.steps.length - 1 && (
+                  {idx < (recipe.steps?.length ?? 0) - 1 && (
                     <span
                       aria-hidden
                       className="absolute left-5 top-10 -bottom-12 w-px bg-caramel/30"
@@ -749,19 +882,19 @@ function RecipeDetail({ id, onRetry }: { id: string; onRetry: () => void }) {
                     {step.instruction}
                   </p>
 
-                  {step.tips?.length > 0 && (
+                  {(step.tips?.length ?? 0) > 0 && (
                     <div className="mt-3 rounded-xl bg-caramel/10 px-4 py-3">
                       <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-caramel">
                         <Lightbulb size={13} aria-hidden />
-                        {step.tips.length === 1 ? "Tip" : "Tips"}
+                        {step.tips!.length === 1 ? "Tip" : "Tips"}
                       </p>
-                      {step.tips.length === 1 ? (
+                      {step.tips!.length === 1 ? (
                         <p className="text-sm leading-relaxed text-ink">
-                          {step.tips[0]}
+                          {step.tips![0]}
                         </p>
                       ) : (
                         <ul className="list-disc space-y-1.5 pl-4 text-sm leading-relaxed text-ink">
-                          {step.tips.map((tip: string, tipIndex: number) => (
+                          {step.tips!.map((tip: string, tipIndex: number) => (
                             <li key={tipIndex}>{tip}</li>
                           ))}
                         </ul>
@@ -769,9 +902,9 @@ function RecipeDetail({ id, onRetry }: { id: string; onRetry: () => void }) {
                     </div>
                   )}
 
-                  {step.images?.length > 0 && (
+                  {(step.images?.length ?? 0) > 0 && (
                     <StepImageCarousel
-                      images={step.images}
+                      images={step.images!}
                       stepTitle={`Step ${stepNum}`}
                     />
                   )}

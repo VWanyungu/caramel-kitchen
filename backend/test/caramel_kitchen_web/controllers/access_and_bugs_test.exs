@@ -285,4 +285,34 @@ defmodule CaramelKitchenWeb.AccessAndBugsTest do
       assert Repo.reload!(user).deactivated_at
     end
   end
+
+  describe "frontend integration fields and pagination" do
+    test "GET /api/v1/recipes supports offset and returns next after_id cursor" do
+      for i <- 1..4 do
+        insert(:recipe, status: "live", title: "Paginated #{i}", engagement_score: i * 1.0)
+      end
+
+      page1 = json_response(get(build_conn(), "/api/v1/recipes?limit=2&offset=0"), 200)
+      page2 = json_response(get(build_conn(), "/api/v1/recipes?limit=2&offset=2"), 200)
+
+      assert length(page1["data"]) == 2
+      assert length(page2["data"]) == 2
+      assert page1["meta"]["after_id"] == List.last(page1["data"])["id"]
+      refute hd(page1["data"])["id"] == hd(page2["data"])["id"]
+    end
+
+    test "PUT /api/v1/me returns updated avatar_url" do
+      user = insert(:user)
+
+      conn =
+        put(as(user), "/api/v1/me", %{
+          name: "Updated Name",
+          avatar_url: "https://example.com/avatar.png"
+        })
+
+      data = json_response(conn, 200)["data"]
+      assert data["name"] == "Updated Name"
+      assert data["avatar_url"] == "https://example.com/avatar.png"
+    end
+  end
 end

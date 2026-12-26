@@ -4,7 +4,7 @@ import { apiPost, ApiError } from "../lib/api";
 
 interface RecipeRatingModuleProps {
   recipeId?: string;
-  avgRating?: number;
+  avgRating?: number | string | null;
   ratingCount?: number;
   onRate?: (rating: number) => void;
 }
@@ -15,6 +15,7 @@ export function RecipeRatingModule({
   ratingCount = 0,
   onRate,
 }: RecipeRatingModuleProps) {
+  const numericAvgRating = Number(avgRating ?? 0);
   const [userRating, setUserRating] = useState<number | null>(null);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
@@ -65,7 +66,7 @@ export function RecipeRatingModule({
                 <span
                   className="absolute inset-y-0 left-0 overflow-hidden"
                   style={{
-                    width: `${Math.max(0, Math.min(1, avgRating - i)) * 100}%`,
+                    width: `${Math.max(0, Math.min(1, numericAvgRating - i)) * 100}%`,
                   }}
                 >
                   <Star size={17} className="fill-current" />
@@ -74,7 +75,7 @@ export function RecipeRatingModule({
             ))}
           </div>
           <p className="text-sm font-bold text-ink">
-            {avgRating.toFixed(1)} out of 5
+            {Number.isFinite(numericAvgRating) ? numericAvgRating.toFixed(1) : "0.0"} out of 5
           </p>
           <p className="text-xs text-subtle">{ratingCount} customer ratings</p>
         </div>

@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { PremiumModal } from "../components/PremiumModal";
-// import { useAuth } from "../auth/useAuth";
+import { useAuth } from "../auth/useAuth";
 
 interface PremiumModalOptions {
   featureName?: string;
@@ -16,18 +16,15 @@ interface PremiumModalContextType {
 const PremiumModalContext = createContext<PremiumModalContextType | undefined>(undefined);
 
 export function PremiumModalProvider({ children }: { children: ReactNode }) {
-  // const { user } = useAuth();
+  const { user } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [modalOptions, setModalOptions] = useState<PremiumModalOptions>({});
 
-  // Check if current user has an active premium/paid subscription
-  // const isPremium = Boolean(
-  //   user?.subscription_tier &&
-  //   user.subscription_tier !== "free" &&
-  //   user.subscription_tier !== ""
-  // );
-
-  const isPremium = true
+  // Matches backend Accounts.User.premium?/1 (premium | creator_pro).
+  const isPremium = Boolean(
+    user?.subscription_tier &&
+      ["premium", "creator_pro"].includes(user.subscription_tier),
+  );
 
   const openPremiumModal = (options?: PremiumModalOptions) => {
     setModalOptions(options || {});
